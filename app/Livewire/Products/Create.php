@@ -1,9 +1,10 @@
 <?php
 
+// 檔案完整路徑：app/Livewire/Products/Create.php
+
 namespace App\Livewire\Products;
 
 use App\Models\Product;
-use App\Models\ProductImage;
 use App\Models\CategoryDefinition;
 use App\Models\MaterialDefinition;
 use App\Traits\HasProductMedia;
@@ -29,9 +30,22 @@ class Create extends Component
 
     public function render()
     {
+        // 組合分類顯示標籤：[code] name
+        $categories = CategoryDefinition::all()->map(function ($item) {
+            $item->display_label = "[{$item->code}] {$item->name}";
+            return $item;
+        });
+
+        // 組合材質顯示標籤：[bb_code c_code] name（供前端 x-choices-offline 即時搜尋）
+        $materials = MaterialDefinition::orderBy('bb_code')->get()->map(function ($item) {
+            $codes = trim("{$item->bb_code} {$item->c_code}");
+            $item->display_label = "[{$codes}] {$item->name}";
+            return $item;
+        });
+
         return view('livewire.products.create', [
-            'categories' => CategoryDefinition::all(),
-            'materials' => MaterialDefinition::orderBy('bb_code')->get(),
+            'categories' => $categories,
+            'materials' => $materials,
         ]);
     }
 
@@ -140,21 +154,16 @@ class Create extends Component
             $this->new_media = array_values($this->new_media);
         }
     }
-	
-	public function updatedTempMedia()
+
+    public function updatedTempMedia()
     {
         if (!empty($this->temp_media)) {
-			//$this->isUploading = true;
-			
             foreach ($this->temp_media as $file) {
                 if ($file instanceof \Livewire\Features\SupportFileUploads\TemporaryUploadedFile) {
                     $this->new_media[] = $file;
                 }
             }
             $this->temp_media = [];
-            //$this->dispatch('temp-media-merged');
-			
-			//$this->isUploading = false;
         }
     }
 }
