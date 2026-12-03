@@ -11,10 +11,11 @@ return new class extends Migration
      */
     public function up(): void
 	{
-		Schema::table('product_images', function (Blueprint $table) {
-			// 增加首圖標記欄位，預設為 false
-			$table->boolean('is_primary')->default(false)->after('path');
-		});
+		if (! Schema::hasColumn('product_images', 'is_primary')) {
+			Schema::table('product_images', function (Blueprint $table) {
+				$table->boolean('is_primary')->default(false)->after('path');
+			});
+		}
 	}
 
 	public function down(): void

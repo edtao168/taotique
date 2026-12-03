@@ -22,12 +22,12 @@ return new class extends Migration
         }
         
         // 然後，為 sales 表的 customer_id 添加外鍵約束
-        Schema::table('sales', function (Blueprint $table) {
-            $table->foreign('customer_id')
-                  ->references('id')
-                  ->on('customers')
-                  ->nullOnDelete();
-        });
+        // Schema::table('sales', function (Blueprint $table) {
+        //    $table->foreign('customer_id')
+        //          ->references('id')
+        //          ->on('customers')
+        //          ->nullOnDelete();
+        // });
     }
 
     public function down()
