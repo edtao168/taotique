@@ -56,7 +56,6 @@ class Purchase extends Model
             'exchange_rate' => 'decimal:4',
             'total_base' 	=> 'decimal:4',
 			'subtotal' 		=> 'decimal:4',
-            'total_amount' 	=> 'decimal:4',
 			'shipping_fee'  => 'decimal:4',
 			'tax'           => 'decimal:4',
             'other_fees'    => 'decimal:4',
@@ -233,29 +232,48 @@ class Purchase extends Model
     {
         static::creating(function ($purchase) {
             if (empty($purchase->shop_id)) {
-                $purchase->shop_id = 1;
+                $purchase->shop_id = auth()->user()?->current_shop_id ?? 1;
             }
-			// 如果儲存時 purchase_number 是空的，則自動生成
             if (empty($purchase->purchase_number)) {
-                $purchase->purchase_number = self::generatePurchaseNumber();
+                $tenantId = Shop::withoutGlobalScopes()
+                    ->where('id', $purchase->shop_id)
+                    ->value('tenant_id');
+                $purchase->purchase_number = self::generatePurchaseNumber($tenantId);
             }
         });
     }
 
-	public static function generatePurchaseNumber(): string
+	/**
+     * 依所屬租戶（透過 shops.tenant_id）生成採購單號
+     */
+    public static function generatePurchaseNumber(?int $tenantId = null): string
     {
-        return DB::transaction(function () {
+        return DB::transaction(function () use ($tenantId) {
+            $resolvedTenantId = $tenantId
+                ?? auth()->user()?->tenant_id
+                ?? Shop::withoutGlobalScopes()->where('id', auth()->user()?->current_shop_id ?? 1)->value('tenant_id')
+                ?? 1;
+
+            $tenantShopIds = Shop::withoutGlobalScopes()
+                ->where('tenant_id', $resolvedTenantId)
+                ->pluck('id');
+
             $prefix = Setting::get('po_prefix', 'PO-');
             $digits = (int) Setting::get('number_digits', 4);
             $datePart = now()->format('Ymd');
             $fullPrefix = $prefix . $datePart;
 
-            $lastOrder = self::where('purchase_number', 'like', "{$fullPrefix}%")
+            $lastOrder = self::withoutGlobalScopes()
+                ->whereIn('shop_id', $tenantShopIds)
+                ->where('purchase_number', 'like', "{$fullPrefix}%")
                 ->lockForUpdate()
                 ->orderBy('purchase_number', 'desc')
                 ->first();
 
-            $nextNumber = $lastOrder ? (int) substr($lastOrder->purchase_number, -$digits) + 1 : 1;
+            $nextNumber = $lastOrder
+                ? (int) substr($lastOrder->purchase_number, -$digits) + 1
+                : 1;
+
             return $fullPrefix . str_pad($nextNumber, $digits, '0', STR_PAD_LEFT);
         });
     }
@@ -279,60 +297,63 @@ class Purchase extends Model
     /**
      * 執行採購入庫厚邏輯（高併發庫存鎖定、加權平均成本計算、會計自動過帳）
      */
-    public function processInbound(): void
+    public function processInbound(?string $paymentMode = null): void
     {
         if ($this->stocked_in_at) {
             throw new Exception("該採購單已執行過入庫，不可重複操作。");
         }
-		
-		$paymentMode = $paymentMode ?? 'prepaid';
 
-        DB::transaction(function () use ($paymentMode) {
+        // 若未傳入交易模式，依付款方式推導（china_ap / credit 走應付，其餘走現付）
+        $resolvedMode = $paymentMode ?? match ($this->payment_method) {
+            'wechat_pay'                  => 'prepaid',
+			'china_ap', 'tw_ap', 'credit' => 'credit',
+            default                       => 'cash',
+        };
+
+        DB::transaction(function () use ($resolvedMode) {
             $shopId = $this->shop_id ?? 1;
             $warehouseId = $this->warehouse_id;
-            $rate = $this->exchange_rate ?? '1.0000';
+            $rate = (string) ($this->exchange_rate ?? '1.000000');
 
-			// 1. 預先載入 items 與 product，避免 N+1 且確保成本計算正確
-			$this->load(['items.product']);
-		
-            // 2. 逐筆遍歷採購明細，對相關資料實施 lockForUpdate() 防併發穿透
+            $this->load(['items.product']);
+
+            if ($this->items->isEmpty()) {
+                throw new Exception("採購單沒有任何商品明細，無法執行入庫與自動過帳。");
+            }
+
             foreach ($this->items as $item) {
                 $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
-				
-				if (!$product) {
-					throw new Exception("商品 ID {$item->product_id} 不存在，入庫中斷。");
-				}
-                
-                // 獲取或創建當前分店與歸屬倉庫的庫存記錄
+
+                if (!$product) {
+                    throw new Exception("商品 ID {$item->product_id} 不存在，入庫中斷。");
+                }
+
+                $targetWarehouseId = $item->warehouse_id ?? $warehouseId;
+
                 $inventory = Inventory::where([
                     'shop_id'      => $shopId,
-                    'warehouse_id' => $warehouseId,
-                    'product_id'   => $item->product_id
+                    'warehouse_id' => $targetWarehouseId,
+                    'product_id'   => $item->product_id,
                 ])->lockForUpdate()->first();
 
                 if (!$inventory) {
                     $inventory = new Inventory([
                         'shop_id'      => $shopId,
-                        'warehouse_id' => $warehouseId,
+                        'warehouse_id' => $targetWarehouseId,
                         'product_id'   => $item->product_id,
-                        'quantity'     => 0,
-                        'cost'         => '0.0000'
+                        'quantity'     => '0.0000',
+                        'cost'         => '0.0000',
                     ]);
                 }
 
-                // 3. 🎯 成本計算：外幣單價 × 匯率 = 本幣採購成本
-				$foreignPrice = (string)($item->foreign_price ?? $item->price ?? '0.0000');
-				$currentCostBase = bcmul($foreignPrice, $rate, 4);
-				
-				// 🛡️ 快照成本到 purchase_item 欄位（供未來追溯）
-				//$item->unit_cost = $currentCostBase;
-				//$item->save();
+                $foreignPrice = (string) ($item->foreign_price ?? $item->price ?? '0.0000');
+                $currentCostBase = bcmul($foreignPrice, $rate, 4);
 
-				$oldQty = (string)($inventory->quantity ?? '0');
-				$oldCost = (string)($inventory->cost ?? '0.0000');
-				$newQty = (string)($item->quantity ?? '0');
+                $oldQty = (string) ($inventory->quantity ?? '0.0000');
+                $oldCost = (string) ($inventory->cost ?? '0.0000');
+                $newQty = (string) ($item->quantity ?? '0.0000');
 
-				$totalQty = bcadd($oldQty, $newQty, 4);
+                $totalQty = bcadd($oldQty, $newQty, 4);
 
                 if (bccomp($totalQty, '0', 4) > 0) {
                     $oldTotalAmount = bcmul($oldQty, $oldCost, 4);
@@ -346,55 +367,49 @@ class Purchase extends Model
                 $inventory->quantity = $totalQty;
                 $inventory->cost = $newWeightedCost;
                 $inventory->save();
-				// 將新的加權平均成本同步到 Product 主表
-				$product->updateWeightedAverageCost($newQty, $currentCostBase);
+
+                $product->updateWeightedAverageCost($newQty, $currentCostBase);
             }
 
-            // 4. 變更採購單完工狀態快照
-			$this->stocked_in_at = now();
-			$this->save();
-			
-			// 根據付款模式決定 eventType
-			$eventType = match($paymentMode) {
-				'prepaid' => 'purchase_stock_in_prepaid',
-				'cash'    => 'purchase_stock_in_cash',
-				'credit'  => 'purchase_stock_in_credit',
-				default   => 'purchase_stock_in_prepaid',
-			};
+            $eventType = match ($resolvedMode) {
+                'prepaid' => 'purchase_stock_in_prepaid',
+                'cash'    => 'purchase_stock_in_cash',
+                'credit'  => 'purchase_stock_in_credit',
+                default   => 'purchase_stock_in_cash',
+            };
 
-			// 5. 呼叫 Trait 核心，連動 AccountingService 自動過帳
-			 $journal = $this->postJournal($eventType, $paymentMode);
-			
-			if (!$journal) {
-				throw new Exception("會計過帳失敗：請檢查 {$eventType} 規則配置。");
-			}
-			
-			// 使用 workflow 轉為 completed
-			if ($this->status === WorkflowStatus::DRAFT) {
-				$this->transitionTo(
-					WorkflowStatus::APPROVED->value,
-					'approve',
-					auth()->user()
-				);
-			}
-			
-			$this->transitionTo(
-				WorkflowStatus::COMPLETED->value,
-				'stock_in',
-				auth()->user(),
-				['payment_mode' => $paymentMode, 'journal_id' => $journal->id]
-			);
-			
-			$this->stocked_in_at = now();
-			$this->save();
-			
-			logger("採購單入庫完成", [
-				'purchase_id'		=> $this->id,
-				'purchase_number'	=> $this->purchase_number,
-				'journal_id'		=> $journal->id,
-				'payment_mode'		=> $paymentMode ?? 'default'
-			]);
-        });		
+            // 呼叫 HasAccounting 核心進行自動過帳（產生傳票）
+            $journal = $this->postJournal($eventType, $resolvedMode);
+
+            if (!$journal) {
+                throw new Exception("自動過帳失敗：請檢查 {$eventType} 過帳規則配置。");
+            }
+
+            if ($this->status === WorkflowStatus::DRAFT) {
+                $this->transitionTo(
+                    WorkflowStatus::APPROVED->value,
+                    'approve',
+                    auth()->user()
+                );
+            }
+
+            $this->stocked_in_at = now();
+            $this->save();
+
+            $this->transitionTo(
+                WorkflowStatus::COMPLETED->value,
+                'stock_in',
+                auth()->user(),
+                ['payment_mode' => $resolvedMode, 'journal_id' => $journal->id]
+            );
+
+            logger('採購單入庫並完成自動過帳', [
+                'purchase_id'     => $this->id,
+                'purchase_number' => $this->purchase_number,
+                'journal_id'      => $journal->id,
+                'payment_mode'    => $resolvedMode,
+            ]);
+        });
     }
 	
 	/**
@@ -550,49 +565,49 @@ class Purchase extends Model
 	 * 根據付款方式取得現金/銀行科目（一手交錢）
 	 */
 	private function getCashAccountByPaymentMethod(): string
-	{
-		$paymentMethod = $this->payment_method ?? 'credit';
-		
-		return match($paymentMethod) {
-			'cash_twd', 'cash'    => '100101',   // 門市現金
-			'bank_cathay'         => '100201',   // 銀行存款-國泰世華
-			'wechat_pay'          => '100207',   // 銀行存款-微信
-			'alipay'              => '100208',   // 銀行存款-支付寶
-			default               => '100201',   // 預設銀行存款
-		};
-	}
+    {
+        $paymentMethod = $this->payment_method ?? 'credit';
+
+        return match ($paymentMethod) {
+            'cash_twd', 'cash' => '100101', // 門市現金
+            'bank_cathay'      => '100201', // 銀行存款-國泰世華
+            'wechat_pay'       => '101207', // 其他貨幣資金-微信支付（小企業會計準則）
+            default            => config("business.purchase_methods.{$paymentMethod}.default_account", '100201'),
+        };
+    }
 
 	/**
 	 * 根據付款方式取得應付帳款科目（賒購）
 	 */
 	private function getCreditAccountByPaymentMethod(): string
-	{
-		$paymentMethod = $this->payment_method ?? 'credit';
-		
-		return match($paymentMethod) {
-			'china_ap'            => '220201',   // 應付帳款-大陸廠商
-			'credit'              => '2202',     // 應付帳款（一般）
-			default               => '2202',     // 預設應付帳款
-		};
-	}
+    {
+        $paymentMethod = $this->payment_method ?? 'credit';
+
+        return match ($paymentMethod) {
+            'china_ap' => '220201', // 應付帳款-大陸廠商
+            'tw_ap'    => '220202', // 應付帳款-台灣廠商
+            'credit'   => '2202',   // 應付帳款（一般）
+            default    => '2202',
+        };
+    }
 
 	/**
 	 * 取得預設的付款科目（向後兼容）
 	 */
 	private function getDefaultPaymentAccount(): string
-	{
-		$paymentMethod = $this->payment_method ?? 'credit';
-		
-		return match($paymentMethod) {
-			'cash_twd', 'cash'    => '100101',   // 門市現金
-			'bank_cathay'         => '100201',   // 銀行存款
-			'wechat_pay'          => '100207',   // 銀行存款-微信
-			'alipay'              => '100208',   // 銀行存款-支付寶
-			'china_ap'            => '220201',   // 應付帳款-大陸廠商（月結）
-			'credit'              => '2202',     // 應付帳款（一般）
-			default               => '2202',
-		};
-	}
+    {
+        $paymentMethod = $this->payment_method ?? 'credit';
+
+        return config("business.purchase_methods.{$paymentMethod}.default_account")
+            ?? match ($paymentMethod) {
+                'cash_twd', 'cash' => '100101',
+                'bank_cathay'      => '100201',
+                'wechat_pay'       => '101207',
+                'china_ap'         => '220201',
+                'tw_ap'            => '220202',
+                default            => '2202',
+            };
+    }
 
 	/**
 	 * 依費用類型動態決定借方科目

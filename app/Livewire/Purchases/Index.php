@@ -7,6 +7,7 @@ use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Warehouse;
+use App\Traits\WithAlert;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -14,7 +15,7 @@ use Mary\Traits\Toast;
 
 class Index extends Component
 {
-    use WithPagination, Toast;
+    use WithPagination, WithAlert;
 
     public string $search = '';
     public bool $drawer = false;    
@@ -31,17 +32,17 @@ class Index extends Component
     {
         try {
             $purchase = Purchase::findOrFail($purchaseId);
-            
+
             if ($purchase->status !== WorkflowStatus::DRAFT) {
                 throw new \Exception("目前狀態為「{$purchase->status_label}」，無法審核。僅「草稿」可審核。");
             }
-            
+
             $purchase->approve(auth()->user());
-            
+
             $this->selectedPurchase = $purchase->fresh(['shop', 'supplier', 'items.product', 'user']);
-            $this->success("✅ 採購單 {$purchase->purchase_number} 已審核通過！");
-        } catch (\Exception $e) {
-            $this->error('審核失敗：' . $e->getMessage());
+            $this->showSuccess("採購單 {$purchase->purchase_number} 已審核通過！");
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('審核失敗', $e->getMessage());
         }
     }
 
@@ -50,17 +51,16 @@ class Index extends Component
     // ============================================
 
     public function processStockIn(Purchase $purchase)
-    {        
+    {
         try {
-            // processInbound 內部會處理 workflow 轉換
             $purchase->processInbound();
-            
+
             $this->drawer = false;
             $this->selectedPurchase = null;
-            
-            $this->success("採購單 {$purchase->purchase_number} 已成功入庫並完成會計結轉");
-        } catch (\Exception $e) {
-            $this->error('入庫失敗：' . $e->getMessage());
+
+            $this->showSuccess("採購單 {$purchase->purchase_number} 已入庫並完成自動過帳");
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('入庫／自動過帳失敗', $e->getMessage());
         }
     }
 
@@ -73,11 +73,11 @@ class Index extends Component
         try {
             $purchase = Purchase::findOrFail($purchaseId);
             $purchase->cancel(auth()->user());
-            
+
             $this->selectedPurchase = $purchase->fresh(['shop', 'supplier', 'items.product', 'user']);
-            $this->success("✅ 採購單 {$purchase->purchase_number} 已取消！");
-        } catch (\Exception $e) {
-            $this->error('取消失敗：' . $e->getMessage());
+            $this->showSuccess("採購單 {$purchase->purchase_number} 已取消！");
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('取消失敗', $e->getMessage());
         }
     }
 
@@ -88,20 +88,19 @@ class Index extends Component
     public function delete($id)
     {
         $purchase = Purchase::with('items')->find($id);
-        
+
         if (!$purchase) {
-            $this->error('找不到該單據，可能已被刪除。');
+            $this->showErrorAlert('刪除失敗', '找不到該單據，可能已被刪除。');
             return;
         }
-        
-        // ✅ 使用 workflow 判斷是否可刪除
+
         if (!$purchase->isDeletable()) {
-            $this->error('此採購單狀態為「' . $purchase->status_label . '」，無法刪除。');
+            $this->showWarningAlert('無法刪除', '此採購單狀態為「' . $purchase->status_label . '」，無法刪除。');
             return;
         }
-        
+
         if ($purchase->hasReturnRecords()) {
-            $this->error('此採購單已有退貨紀錄，禁止刪除。');
+            $this->showWarningAlert('無法刪除', '此採購單已有退貨紀錄，禁止刪除。');
             return;
         }
 
@@ -116,8 +115,8 @@ class Index extends Component
                             ->first();
 
                         if ($inventory) {
-                            $newQty = bcsub($inventory->quantity, $item->quantity, 4);
-                            
+                            $newQty = bcsub((string) $inventory->quantity, (string) $item->quantity, 4);
+
                             if (bccomp($newQty, '0', 4) <= 0) {
                                 $inventory->delete();
                             } else {
@@ -126,16 +125,15 @@ class Index extends Component
                         }
                     }
                 }
-                
+
                 $purchase->delete();
             });
 
             $this->selectedPurchase = null;
             $this->drawer = false;
-            $this->success('採購單已刪除，庫存已同步回滾。');
-            
-        } catch (\Exception $e) {
-            $this->error('刪除失敗：' . $e->getMessage());
+            $this->showSuccess('採購單已刪除，庫存已同步回滾。');
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('刪除失敗', $e->getMessage());
         }
     }
 
@@ -149,7 +147,7 @@ class Index extends Component
             ->find($id);
 
         if (!$purchase) {
-            $this->error('找不到該單據，可能已被刪除。');
+            $this->showErrorAlert('查詢失敗', '找不到該單據，可能已被刪除。');
             return;
         }
 

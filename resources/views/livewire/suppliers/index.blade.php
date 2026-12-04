@@ -19,17 +19,43 @@
 	<x-card class="hidden sm:block">
 		<x-table :headers="$headers" :rows="$suppliers" with-pagination @row-click="$wire.showDetails($event.detail.id)">
 			
+			@scope('cell_stocked_in_count', $supplier)
+				<span class="font-mono text-base-content">
+					{{ number_format($supplier->stocked_in_count ?? 0) }}
+				</span>
+			@endscope
+
 			@scope('cell_inventories_sum_cost', $supplier)
 				<span class="text-base-content">
 					{{ number_format($supplier->inventories_sum_cost ?? 0, 2) }}
 				</span>
 			@endscope
 			
+			{{-- PC 端表格操作欄片段 --}}
 			@scope('actions', $supplier)
 				<div class="flex gap-2">
-					<x-button icon="o-pencil" wire:click="edit({{ $supplier->id }})" @click.stop="" class="btn-sm btn-ghost text-blue-500" />                    
-					<x-button icon="o-plus-circle" :link="route('purchases.create', ['supplier_id' => $supplier->id])" @click.stop="" class="btn-sm btn-ghost text-orange-600" />
-					<x-button icon="o-trash" wire:click="delete({{ $supplier->id }})" wire:confirm="確定要刪除此供應商？" @click.stop="" class="btn-sm btn-ghost text-red-500" />
+					<x-button
+						icon="o-pencil"
+						tooltip="編輯供應商"
+						wire:click="edit({{ $supplier->id }})"
+						@click.stop=""
+						class="btn-sm btn-ghost text-blue-500"
+					/>
+					<x-button
+						icon="o-plus-circle"
+						tooltip="建立採購單"
+						:link="route('purchases.create', ['supplier_id' => $supplier->id])"
+						@click.stop=""
+						class="btn-sm btn-ghost text-orange-600"
+					/>
+					<x-button
+						icon="o-trash"
+						tooltip="刪除供應商"
+						wire:click="delete({{ $supplier->id }})"
+						wire:confirm="確定要刪除此供應商？"
+						@click.stop=""
+						class="btn-sm btn-ghost text-red-500"
+					/>
 				</div>
 			@endscope
 		</x-table>
@@ -55,13 +81,29 @@
                         <div class="text-orange-600 font-bold font-mono">
                             {{ number_format($supplier->inventories_sum_cost ?? 0, 2) }}
                         </div>
+						<div class="text-[10px] text-gray-400 mt-1">
+							入庫次數：<span class="font-mono text-base-content">{{ number_format($supplier->stocked_in_count ?? 0) }}</span>
+						</div>
                     </div>
                 </div>
 
-                <x-slot:actions>
-                    <x-button icon="o-pencil" wire:click="edit({{ $supplier->id }})" @click.stop="" class="btn-ghost btn-sm text-blue-500" />
-                    <x-button icon="o-plus-circle" :link="route('purchases.create', ['supplier_id' => $supplier->id])" @click.stop="" class="btn-ghost btn-sm text-orange-600" />
-                </x-slot:actions>
+                {{-- 手機端卡片操作欄片段 --}}
+				<x-slot:actions>
+					<x-button
+						icon="o-pencil"
+						tooltip="編輯供應商"
+						wire:click="edit({{ $supplier->id }})"
+						@click.stop=""
+						class="btn-ghost btn-sm text-blue-500"
+					/>
+					<x-button
+						icon="o-plus-circle"
+						tooltip="建立採購單"
+						:link="route('purchases.create', ['supplier_id' => $supplier->id])"
+						@click.stop=""
+						class="btn-ghost btn-sm text-orange-600"
+					/>
+				</x-slot:actions>
             </x-card>
         @endforeach
 
@@ -80,6 +122,16 @@
                     <x-input label="聯繫人" wire:model="contact_person" icon="o-user" inline :readonly="$isReadOnly" />
                     <x-input label="電話" wire:model="phone" icon="o-phone" inline :readonly="$isReadOnly" />
                 </div>
+				
+				{{-- Drawer 內預設付款方式唯讀同步 --}}
+				<x-select
+					label="預設付款方式"
+					wire:model="default_payment_method"
+					:options="$paymentMethodOptions"
+					placeholder="未指定（採購時依幣別自動帶入）"
+					icon="o-wallet"
+					:readonly="$isReadOnly"
+				/>
                 
                 <div class="divider text-xs font-bold uppercase text-gray-400">社交聯繫方式</div>
                 <div class="grid grid-cols-2 gap-2">

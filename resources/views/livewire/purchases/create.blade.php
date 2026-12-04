@@ -35,22 +35,27 @@
         <div class="lg:col-span-8 space-y-6">
             {{-- 基本資訊卡片 --}}
             <x-card title="單據資訊" shadow class="bg-base-100/60 backdrop-blur border-t-4 border-primary">
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <x-choices label="供應商" wire:model.live="supplier_id" :options="$suppliers" searchable single icon="o-truck" />
-                    <x-datetime label="採購日期" wire:model.live="purchased_at" icon="o-calendar" />
-                    <x-select label="歸帳倉庫" wire:model.live="warehouse_id" :options="$warehouses" icon="o-home-modern" />					
-                </div>
-                @php
-                    $isAuto = (bool) App\Models\Setting::get('po_auto_stock_in', true);
-                @endphp
-                <div class="p-3 bg-base-200/50 rounded-lg border border-dashed border-base-300 flex items-center gap-3">
-                    <x-icon :name="$isAuto ? 'o-check-circle' : 'o-pause-circle'" 
-                            :class="$isAuto ? 'text-success' : 'text-warning'" />
-                    <div class="text-xs">
-                        <span class="font-bold">目前庫存處理模式：</span>
-                        {{ $isAuto ? '儲存即完成入庫並計算成本' : '儲存後僅保留單據，需手動執行入庫' }}
-                    </div>
-                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+					<x-choices
+						label="供應商"
+						wire:model.live="supplier_id"
+						:options="$suppliers"
+						option-label="name"
+						placeholder="請選擇供應商"
+						searchable
+						single
+						icon="o-truck"
+					/>
+					<x-select
+						label="付款方式"
+						wire:model.live="payment_method"
+						:options="$paymentMethodOptions"
+						placeholder="請選擇付款方式"
+						icon="o-wallet"
+					/>
+					<x-datetime label="採購日期" wire:model.live="purchased_at" icon="o-calendar" />
+					<x-select label="歸帳倉庫" wire:model.live="warehouse_id" :options="$warehouses" icon="o-home-modern" />
+				</div>
                 <x-textarea label="備註" wire:model.live="remark" rows="3" placeholder="輸入此訂單的特殊說明..." />            
             </x-card>
 

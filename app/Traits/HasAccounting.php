@@ -49,13 +49,13 @@ trait HasAccounting
      */
     public function getAccountingRules(string $eventType): array
     {
-        $rule = \App\Models\AccountingRule::where('event_type', $eventType)            
+        $rule = \App\Models\AccountingRule::where('event_type', $eventType)
             ->where('is_active', true)
             ->with(['lines' => fn($q) => $q->orderBy('sort_order')])
             ->first();
 
         if (!$rule) {
-            throw new \RuntimeException("找不到退貨會計規則：{$eventType}");
+            throw new \RuntimeException("找不到已啟用的自動過帳規則：{$eventType}");
         }
 
         return $rule->lines->toArray();
