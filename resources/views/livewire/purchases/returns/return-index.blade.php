@@ -221,27 +221,25 @@
                     />
                     
                     @if($selectedReturn->status === 'pending')
-                        {{-- 待審核：顯示審核過帳按鈕 --}}
-                        <x-button 
-                            label="出庫過帳" 
-                            icon="o-archive-box" 
-                            class="btn-warning flex-1"
-                            wire:click="submitReturnPost({{ $selectedReturn->id }})"
-							tooltip="完成出庫並產生日記賬"
-                            wire:confirm="確定要審核此退貨單並執行財務過帳嗎？此操作將會減少庫存並產生會計分錄！"
-                            spinner 
-                        />
-                    @elseif($selectedReturn->status === 'approved')
-                        {{-- 已審核但未過帳（備用） --}}
-                        <x-button 
-                            label="執行過帳" 
-                            icon="o-archive-box-arrow-down" 
-                            class="btn-warning flex-1"
-                            wire:click="submitReturnPost({{ $selectedReturn->id }})"
-                            wire:confirm="確定要執行過帳嗎？"
-                            spinner 
-                        />
-                    @endif
+						<x-button
+							label="出庫並自動過帳"
+							icon="o-archive-box"
+							class="btn-warning flex-1"
+							wire:click="submitReturnPost({{ $selectedReturn->id }})"
+							tooltip="完成退貨出庫並執行自動過帳"
+							wire:confirm="確定要審核此退貨單並執行出庫與自動過帳嗎？此操作將會減少庫存並產生會計分錄！"
+							spinner
+						/>
+					@elseif($selectedReturn->status === 'approved')
+						<x-button
+							label="執行自動過帳"
+							icon="o-archive-box-arrow-down"
+							class="btn-warning flex-1"
+							wire:click="submitReturnPost({{ $selectedReturn->id }})"
+							wire:confirm="確定要執行自動過帳嗎？"
+							spinner
+						/>
+					@endif
                     
                     @if($selectedReturn->status !== 'completed')
                         <x-button 

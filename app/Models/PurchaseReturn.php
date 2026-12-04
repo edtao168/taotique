@@ -175,8 +175,8 @@ class PurchaseReturn extends Model
         return match ($paymentMethod) {
             'cash_twd', 'cash'    => config('business.accounting_accounts.assets.cash', '100101'),
             'bank_cathay'         => config('business.accounting_accounts.assets.bank_twd', '100201'),
-            'wechat_pay'          => '100202',
-            'alipay'              => '100202',
+            'wechat_pay'          => '101207',
+            'alipay'              => '101208',
             'china_ap'            => '220201',
             default               => '2202',
         };
@@ -222,21 +222,38 @@ class PurchaseReturn extends Model
     // =========================================================================
 
     /**
-     * 產生採購退貨單號
+     * 依所屬租戶（透過 shops.tenant_id）產生採購退貨單號
      */
-    public static function generatePurchaseReturnNumber(): string
+    public static function generatePurchaseReturnNumber(?int $tenantId = null): string
     {
-        $prefix = Setting::get('pr_prefix', 'PR-');
-        $date = now()->format('Ymd');
+        return DB::transaction(function () use ($tenantId) {
+            $resolvedTenantId = $tenantId
+                ?? auth()->user()?->tenant_id
+                ?? Shop::withoutGlobalScopes()->where('id', auth()->user()?->current_shop_id ?? 1)->value('tenant_id')
+                ?? 1;
 
-        $lastOrder = self::where('return_no', 'like', $prefix . $date . '%')
-            ->orderBy('id', 'desc')
-            ->first();
+            $tenantShopIds = Shop::withoutGlobalScopes()
+                ->where('tenant_id', $resolvedTenantId)
+                ->pluck('id');
 
-        $sequence = $lastOrder ? (int) substr($lastOrder->return_no, -4) + 1 : 1;
-        $digits = Setting::get('number_digits', 4);
+            $prefix = Setting::get('pr_prefix', 'PR-');
+            $digits = (int) Setting::get('number_digits', 4);
+            $datePart = now()->format('Ymd');
+            $fullPrefix = $prefix . $datePart;
 
-        return $prefix . $date . str_pad($sequence, $digits, '0', STR_PAD_LEFT);
+            $lastOrder = self::withoutGlobalScopes()
+                ->whereIn('shop_id', $tenantShopIds)
+                ->where('return_no', 'like', "{$fullPrefix}%")
+                ->lockForUpdate()
+                ->orderBy('return_no', 'desc')
+                ->first();
+
+            $nextNumber = $lastOrder
+                ? (int) substr($lastOrder->return_no, -$digits) + 1
+                : 1;
+
+            return $fullPrefix . str_pad($nextNumber, $digits, '0', STR_PAD_LEFT);
+        });
     }
 
     /**
