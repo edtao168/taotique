@@ -511,14 +511,13 @@
 						@endif
 						
 						@if(!$selectedSale->stocked_out_at && $selectedSale->status->canApprove())
-							{{-- 未過帳且可審核：顯示出庫按鈕 --}}
-							<x-button 
-								label="過帳" 
-								icon="o-archive-box-arrow-down" 
+							<x-button
+								label="出庫並自動過帳"
+								icon="o-archive-box-arrow-down"
 								class="btn-warning flex-1"
 								wire:click="submitStockOut({{ $selectedSale->id }})"
-								wire:confirm="確定要執行出庫扣減庫存嗎？這將會同步產生會計日記帳與主營成本結轉！"
-								spinner 
+								wire:confirm="確定要執行出庫扣減庫存嗎？這將會同步執行自動過帳與主營成本結轉！"
+								spinner
 							/>
 						@endif
 						

@@ -273,18 +273,17 @@ class SalesReturn extends Model
     protected function getRefundAccount(): string
     {
         $sale = $this->sale;
-        
+
         if ($sale && $sale->payment_method) {
-            // 優先使用 payment_accounts 設定
             $paymentAccount = config("business.payment_accounts.{$sale->payment_method}");
             if ($paymentAccount) {
                 return $paymentAccount;
             }
-            
-            // 備援：硬編碼對應
-            return match($sale->payment_method) {
+
+            return match ($sale->payment_method) {
                 'cash'          => config('business.accounting_accounts.assets.cash', '100101'),
                 'bank_transfer' => config('business.accounting_accounts.assets.bank_twd', '100201'),
+                'wechat_pay'    => '101207', // 小企業會計準則：其他貨幣資金-微信支付
                 'shopee_pay'    => '101202',
                 'line_pay'      => '101203',
                 'taiwan_pay'    => '101201',
@@ -292,7 +291,7 @@ class SalesReturn extends Model
                 default         => config('business.accounting_accounts.receivables.default', '1131'),
             };
         }
-        
+
         return config('business.accounting_accounts.receivables.default', '1131');
     }
 
@@ -366,25 +365,40 @@ class SalesReturn extends Model
     // =========================================================================
 
     /**
-     * 生成高併發安全的退貨單號
-     * 格式：{sr_prefix}{YYYYMMDD}{4碼流水號}
+     * 依所屬租戶（透過 shops.tenant_id）產生高併發安全的銷貨退回單號
      */
-    public function generateReturnNo(): string
+    public static function generateReturnNo(?int $tenantId = null): string
     {
-		return DB::transaction(function () {
-			$prefix = config('business.settings.sr_prefix', 'SR');
-			$digits = (int) Setting::get('number_digits', 4);
-			$datePart = now()->format('Ymd');
-			$fullPrefix = $prefix . $datePart;
+        return DB::transaction(function () use ($tenantId) {
+            $resolvedTenantId = $tenantId
+                ?? auth()->user()?->tenant_id
+                ?? Shop::withoutGlobalScopes()
+                    ->where('id', auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1)
+                    ->value('tenant_id')
+                ?? 1;
 
-			$lastOrder = self::where('return_no', 'like', "{$fullPrefix}%")
-				->lockForUpdate()
-				->orderBy('return_no', 'desc')
-				->first();
+            $tenantShopIds = Shop::withoutGlobalScopes()
+                ->where('tenant_id', $resolvedTenantId)
+                ->pluck('id');
 
-			$nextNumber = $lastOrder ? (int) substr($lastOrder->invoice_number, -$digits) + 1 : 1;
-			return $fullPrefix . str_pad($nextNumber, $digits, '0', STR_PAD_LEFT);
-		});
+            $prefix = Setting::get('sr_prefix', 'SR-');
+            $digits = (int) Setting::get('number_digits', 4);
+            $datePart = now()->format('Ymd');
+            $fullPrefix = $prefix . $datePart;
+
+            $lastOrder = self::withoutGlobalScopes()
+                ->whereIn('shop_id', $tenantShopIds)
+                ->where('return_no', 'like', "{$fullPrefix}%")
+                ->lockForUpdate()
+                ->orderBy('return_no', 'desc')
+                ->first();
+
+            $nextNumber = $lastOrder
+                ? (int) substr($lastOrder->return_no, -$digits) + 1
+                : 1;
+
+            return $fullPrefix . str_pad($nextNumber, $digits, '0', STR_PAD_LEFT);
+        });
     }
 
     /**
@@ -403,23 +417,23 @@ class SalesReturn extends Model
      */
     public function transitionTo(string $newStatus): void
     {
-        $this->status = match($this->status) {
-            'pending' => match($newStatus) {
-                'approved' => (function() {
+        $this->status = match ($this->status) {
+            'pending' => match ($newStatus) {
+                'approved' => (function () {
                     $this->approved_by = auth()->id();
                     $this->approved_at = now();
                     return 'approved';
                 })(),
                 'cancelled' => 'cancelled',
-                default => throw new \Exception('待處理單據僅能審核或取消'),
+                default => throw new \RuntimeException('待處理單據僅能審核或取消'),
             },
-            'approved' => $newStatus === 'completed' 
-                ? 'completed' 
-                : throw new \Exception('已審核單據僅能過帳'),
-            'completed' => throw new \Exception('已結案單據不可變更狀態'),
-            default => throw new \Exception('未定義的狀態轉換'),
+            'approved' => $newStatus === 'completed'
+                ? 'completed'
+                : throw new \RuntimeException('已審核單據僅能過帳'),
+            'completed' => throw new \RuntimeException('已結案單據不可變更狀態'),
+            default => throw new \RuntimeException('未定義的狀態轉換'),
         };
-        
+
         $this->save();
     }
 

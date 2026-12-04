@@ -4,97 +4,95 @@
 namespace App\Livewire\Sales\Returns;
 
 use App\Models\SalesReturn;
-use App\Traits\HasProductSearch;
+use App\Traits\WithAlert;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Mary\Traits\Toast;
 
 class ReturnIndex extends Component
 {
-    use WithPagination, Toast;
+    use WithPagination, WithAlert;
 
     public string $search = '';
     public bool $drawer = false;
     public ?SalesReturn $selectedReturn = null;
 
-    /**
-     * 觸發詳情抽屜
-     */
     public function showDetail($id)
     {
         $this->selectedReturn = SalesReturn::with([
-            'sale.customer', 
-            'items.product', 
+            'sale.customer',
+            'items.product',
             'fees',
-            'user'
+            'user',
         ])->find($id);
+
+        if (!$this->selectedReturn) {
+            $this->showErrorAlert('查詢失敗', '找不到該銷貨退回單，可能已被移除。');
+            return;
+        }
 
         $this->drawer = true;
     }
 
-	/**
-	 * 執行退貨入庫 + 自動財務過帳（合併為單一操作）
-	 */
-	public function submitReturnPost($id)
-	{
-		try {
-			DB::transaction(function () use ($id) {
-				$return = SalesReturn::where('id', $id)->lockForUpdate()->firstOrFail();
-
-				if ($return->status !== 'pending') {
-					throw new \Exception('只有「待處理」狀態的退貨單可以執行入庫與過帳。');
-				}
-
-				// 狀態推進至 approved（記錄審核資訊）
-				$return->transitionTo('approved');
-				
-				// 立即執行過帳（內含庫存入庫 + 會計分錄）
-				$return->post();
-			});
-
-			$this->drawer = false;
-			$this->selectedReturn = null;
-			$this->resetPage(); // 重置分頁回到第一頁
-			$this->success('退貨入庫與財務結轉已完成！');
-
-		} catch (\Throwable $e) {
-			$this->error('處理失敗：' . $e->getMessage());
-		}
-	}
-
     /**
-     * 刪除退貨紀錄 (需注意庫存回滾邏輯)
+     * 執行退貨入庫與自動過帳（合併為單一操作）
      */
+    public function submitReturnPost($id)
+    {
+        try {
+            DB::transaction(function () use ($id) {
+                $return = SalesReturn::where('id', $id)->lockForUpdate()->firstOrFail();
+
+                if ($return->status !== 'pending') {
+                    throw new \RuntimeException('只有「待處理」狀態的退貨單可以執行入庫與自動過帳。');
+                }
+
+                $return->transitionTo('approved');
+                $return->post();
+            });
+
+            $this->drawer = false;
+            $this->selectedReturn = null;
+            $this->resetPage();
+            $this->showSuccess('退貨入庫與自動過帳已完成！');
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('退貨入庫／自動過帳失敗', $e->getMessage());
+        }
+    }
+
     public function delete(SalesReturn $return)
     {
         if ($return->status === 'completed') {
-            $this->error('已完成財務結轉的單據不可刪除。');
+            $this->showWarningAlert('無法刪除', '已完成自動過帳的單據不可刪除。');
             return;
         }
 
-        // 應在 Model 或 Service 層處理：刪除退貨單時，需扣除之前因退貨而回補的庫存
-        $return->delete(); 
-        $this->drawer = false;
-        $this->success('退貨紀錄已刪除，庫存已重新計算');
+        try {
+            $return->delete();
+            $this->drawer = false;
+            $this->selectedReturn = null;
+            $this->showSuccess('退貨紀錄已刪除。');
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('刪除退貨紀錄失敗', $e->getMessage());
+        }
     }
-	
+
     public function render()
     {
         $returns = SalesReturn::with([
             'sale.customer',
             'items.product',
             'fees',
-            'user'
+            'user',
         ])
         ->when($this->search, function ($query) {
             $query->where('return_no', 'like', "%{$this->search}%")
-                  ->orWhereHas('sale', function($q) {
-                      $q->where('invoice_number', 'like', "%{$this->search}%");
-                  })
-                  ->orWhereHas('sale.customer', function($q) {
-                      $q->where('name', 'like', "%{$this->search}%");
-                  });
+                ->orWhereHas('sale', function ($q) {
+                    $q->where('invoice_number', 'like', "%{$this->search}%");
+                })
+                ->orWhereHas('sale.customer', function ($q) {
+                    $q->where('name', 'like', "%{$this->search}%");
+                });
         })
         ->orderBy('created_at', 'desc')
         ->paginate(15);
@@ -110,7 +108,7 @@ class ReturnIndex extends Component
 
         return view('livewire.sales.returns.return-index', [
             'returns' => $returns,
-            'headers' => $headers
+            'headers' => $headers,
         ]);
     }
 }

@@ -52,7 +52,7 @@
         <x-slot:actions>
             <x-button label="取消" icon="o-x-mark" onclick="history.back()" class="btn-ghost" />
             <x-button 
-                :label="$isEdit ? '確認修改' : '確認過帳'" 
+                :label="$isEdit ? '確認修改' : '確認建立'" 
                 icon="o-check" 
                 class="btn-primary shadow-md hover:shadow-lg transition-all px-8" 
                 wire:click="save" 
@@ -132,7 +132,7 @@
 
 							<div class="grid grid-cols-2 gap-3">
 								<x-input label="數量" wire:model.live="items.{{ $index }}.quantity" type="number" step="0.0001" />
-								<x-input label="單位成本" "wire:model.live="items.{{ $index }}.cost_snapshot" prefix="NT$" type="number" step="0.0001"/>
+								<x-input label="單位成本" wire:model.live="items.{{ $index }}.cost_snapshot" prefix="NT$" type="number" step="0.0001" />
 							</div>
 						</div>
 					@endif

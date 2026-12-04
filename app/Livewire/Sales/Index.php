@@ -9,16 +9,16 @@ use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\Warehouse;
 use App\Services\Analytics\SalesAnalyticsService;
+use App\Traits\WithAlert;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Mary\Traits\Toast;
 
 class Index extends Component
 {
-    use WithPagination, Toast;
+    use WithPagination, WithAlert;
 
     public string $search = '';
     public bool $drawer = false;
@@ -48,6 +48,12 @@ class Index extends Component
     public function showDetail($id)
     {
         $this->selectedSale = Sale::with(['customer', 'items.product', 'user', 'shop', 'warehouse', 'fees'])->find($id);
+
+        if (!$this->selectedSale) {
+            $this->showErrorAlert('查詢失敗', '找不到該銷售單據，可能已被移除。');
+            return;
+        }
+
         $this->drawer = true;
     }
 
@@ -58,16 +64,13 @@ class Index extends Component
     {
         try {
             $sale = DB::transaction(function () use ($saleId) {
-                // 直接在內層宣告與鎖定當前單據，防範極短微秒內的併發連點
                 $sale = Sale::lockForUpdate()->find($saleId);
 
                 if (!$sale) {
-                    throw new \Exception('找不到該銷售單據。');
+                    throw new \RuntimeException('找不到該銷售單據。');
                 }
 
                 $allowNegative = (bool) Setting::get('allow_negative_inventory', false);
-                
-                // processStockOut 內部已包含扣庫存、過帳與將狀態轉為 completed
                 $sale->processStockOut($allowNegative);
 
                 return $sale;
@@ -75,12 +78,10 @@ class Index extends Component
 
             $this->drawer = false;
             $this->selectedSale = null;
-
-            $this->success("銷售單 {$sale->invoice_number} 已成功完成出庫、三份財務傳票自動驗證過帳！");
-            
-        } catch (\Exception $e) {
-            logger()->error("銷售單 {$saleId} 出庫失敗: " . $e->getMessage());
-            $this->error('出庫處理失敗：' . $e->getMessage());
+            $this->showSuccess("銷售單 {$sale->invoice_number} 已完成出庫與自動過帳！");
+        } catch (\Throwable $e) {
+            logger()->error("銷售單 {$saleId} 出庫與自動過帳失敗: " . $e->getMessage());
+            $this->showErrorAlert('出庫與自動過帳失敗', $e->getMessage());
         }
     }
 
@@ -88,32 +89,27 @@ class Index extends Component
 	 * 🚨 管理員專用：撤銷出庫
 	 */
 	public function reverseStockOut(int $saleId)
-	{
-		try {
-			// ✅ 只有管理員可以執行
-			if (!auth()->user()?->isAdmin()) {
-				throw new \Exception('只有管理員可以執行此操作');
-			}
-			
-			$sale = Sale::findOrFail($saleId);
-			
-			// ✅ 前置檢查：只有已出庫才能撤銷
-			if (!$sale->stocked_out_at) {
-				throw new \Exception('此訂單尚未出庫，無需撤銷');
-			}
-			
-			$sale->reverseStockOut();
-			
-			// 刷新選中的銷售單資料
-			$this->selectedSale = $sale->fresh(['customer', 'items.product', 'user', 'shop', 'warehouse', 'fees']);
-			$this->drawer = true; // 保持抽屜開啟顯示最新狀態
-			
-			$this->success("✅ 銷售單 {$sale->invoice_number} 已成功撤銷出庫，回到草稿狀態！");
-			
-		} catch (\Exception $e) {
-			$this->error('撤銷失敗：' . $e->getMessage());
-		}
-	}
+    {
+        try {
+            if (!auth()->user()?->isAdmin()) {
+                throw new \RuntimeException('只有管理員可以執行此操作');
+            }
+
+            $sale = Sale::findOrFail($saleId);
+
+            if (!$sale->stocked_out_at) {
+                throw new \RuntimeException('此訂單尚未出庫，無需撤銷');
+            }
+
+            $sale->reverseStockOut();
+
+            $this->selectedSale = $sale->fresh(['customer', 'items.product', 'user', 'shop', 'warehouse', 'fees']);
+            $this->drawer = true;
+            $this->showSuccess("銷售單 {$sale->invoice_number} 已撤銷出庫並回復草稿狀態！");
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('撤銷出庫失敗', $e->getMessage());
+        }
+    }
 
     public function delete($id)
     {
@@ -122,22 +118,20 @@ class Index extends Component
                 $sale = Sale::with(['items', 'fees'])->lockForUpdate()->find($id);
 
                 if (!$sale) {
-                    throw new \Exception('找不到該單據，可能已被其他操作員刪除。');
+                    throw new \RuntimeException('找不到該單據，可能已被其他操作員刪除。');
                 }
 
                 if ($sale->hasReturnRecords()) {
-                    throw new \Exception('此銷售單已有衍生退貨紀錄，禁止刪除。');
+                    throw new \RuntimeException('此銷售單已有衍生退貨紀錄，禁止刪除。');
                 }
 
-                // ✅ 如果已出庫，禁止刪除
-				if ($sale->stocked_out_at) {
-					throw new \Exception('已出庫的銷售單禁止刪除。');
-				}
+                if ($sale->stocked_out_at) {
+                    throw new \RuntimeException('已出庫的銷售單禁止刪除。');
+                }
 
-				// ✅ 草稿或已審核但未出庫都可以刪除
-				if (!in_array($sale->status, [WorkflowStatus::DRAFT, WorkflowStatus::APPROVED])) {
-					throw new \Exception('此狀態無法刪除。');
-				}
+                if (!in_array($sale->status, [WorkflowStatus::DRAFT, WorkflowStatus::APPROVED])) {
+                    throw new \RuntimeException('此狀態無法刪除。');
+                }
 
                 $sale->fees()->delete();
                 $sale->items()->delete();
@@ -146,9 +140,9 @@ class Index extends Component
 
             $this->selectedSale = null;
             $this->drawer = false;
-            $this->success('銷售單已安全刪除，相關商品庫存已全數平滑回滾。');
-        } catch (\Exception $e) {
-            $this->error('刪除失敗：' . $e->getMessage());
+            $this->showSuccess('銷售單已刪除，相關庫存已回滾。');
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('刪除銷售單失敗', $e->getMessage());
         }
     }
 
@@ -164,41 +158,40 @@ class Index extends Component
         try {
             $sale = Sale::findOrFail($saleId);
 
-            // ✅ 使用 Enum 的 canSettle() 方法
             if (!$sale->status->canSettle()) {
-                throw new \Exception(
+                throw new \RuntimeException(
                     "目前狀態為「{$sale->status->label()}」，無法結算。僅「已審核」或「待結算」狀態可結算。"
                 );
             }
 
             if ($sale->hasReturnRecords()) {
-                throw new \Exception('此訂單已有退貨紀錄，無法結算。');
+                throw new \RuntimeException('此訂單已有退貨紀錄，無法結算。');
             }
 
             if (!$sale->stocked_out_at) {
-                throw new \Exception('訂單尚未出貨，無法結算。');
+                throw new \RuntimeException('訂單尚未出貨，無法結算。');
             }
 
             if (!$sale->needsSettlement()) {
-				throw new \Exception(
-					"付款方式為「{$sale->payment_method_name}」，不需要結算。"
-				);
-			}
-		
-			$sale->settle(
+                throw new \RuntimeException(
+                    "付款方式為「{$sale->payment_method_name}」，不需要結算。"
+                );
+            }
+
+            $sale->settle(
                 actor: auth()->user(),
                 data: [
-                    'amount' => $sale->customer_total,
+                    'amount'         => $sale->customer_total,
                     'payment_method' => $sale->payment_method,
-                    'settled_at' => now(),
-                    'fee' => 0,
+                    'settled_at'     => now(),
+                    'fee'            => 0,
                 ]
             );
 
             $this->selectedSale = $sale->fresh(['customer', 'items.product', 'user', 'shop', 'warehouse', 'fees']);
-            $this->success("✅ 銷售單 {$sale->invoice_number} 已結算完成！");
-        } catch (\Exception $e) {
-            $this->error('結算失敗：' . $e->getMessage());
+            $this->showSuccess("銷售單 {$sale->invoice_number} 已結算完成！");
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('銷售結算失敗', $e->getMessage());
         }
     }
 

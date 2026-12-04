@@ -571,27 +571,32 @@ class Sale extends Model
 
     private function deductSingleProduct(int $productId, int $warehouseId, float $quantity, bool $allowNegative): void
     {
-        if ($quantity <= 0) return;
+        if ($quantity <= 0) {
+            return;
+        }
 
-        $inventory = Inventory::where('product_id', $productId)
+        $shopId = (int) ($this->shop_id ?? 1);
+
+        $inventory = Inventory::where('shop_id', $shopId)
+            ->where('product_id', $productId)
             ->where('warehouse_id', $warehouseId)
             ->lockForUpdate()
             ->first();
 
-        $currentQty = $inventory ? (float)$inventory->quantity : 0;
+        $currentQty = $inventory ? (float) $inventory->quantity : 0;
 
         if (!$allowNegative && $currentQty < $quantity) {
             $product = Product::find($productId);
-            throw new \Exception("出庫阻斷：商品 [{$product?->name}] 庫存不足！現有: {$currentQty}，需求: {$quantity}");
+            throw new \RuntimeException("出庫阻斷：商品 [{$product?->name}] 庫存不足！現有: {$currentQty}，需求: {$quantity}");
         }
 
-        $newQty = bcsub((string)$currentQty, (string)$quantity, self::DECIMAL_PRECISION);
+        $newQty = bcsub((string) $currentQty, (string) $quantity, self::DECIMAL_PRECISION);
 
         if ($inventory) {
             $inventory->update(['quantity' => $newQty]);
         } else {
             Inventory::create([
-                'shop_id'      => $this->shop_id ?? 1,
+                'shop_id'      => $shopId,
                 'product_id'   => $productId,
                 'warehouse_id' => $warehouseId,
                 'quantity'     => $newQty,
@@ -601,19 +606,24 @@ class Sale extends Model
 
     private function restoreSingleProduct(int $productId, int $warehouseId, float $quantity): void
     {
-        if ($quantity <= 0) return;
+        if ($quantity <= 0) {
+            return;
+        }
 
-        $inventory = Inventory::where('product_id', $productId)
+        $shopId = (int) ($this->shop_id ?? 1);
+
+        $inventory = Inventory::where('shop_id', $shopId)
+            ->where('product_id', $productId)
             ->where('warehouse_id', $warehouseId)
             ->lockForUpdate()
             ->first();
 
         if ($inventory) {
-            $newQty = bcadd((string)$inventory->quantity, (string)$quantity, self::DECIMAL_PRECISION);
+            $newQty = bcadd((string) $inventory->quantity, (string) $quantity, self::DECIMAL_PRECISION);
             $inventory->update(['quantity' => $newQty]);
         } else {
             Inventory::create([
-                'shop_id'      => $this->shop_id ?? 1,
+                'shop_id'      => $shopId,
                 'product_id'   => $productId,
                 'warehouse_id' => $warehouseId,
                 'quantity'     => $quantity,
@@ -714,20 +724,36 @@ class Sale extends Model
 		});
     }
 
-    public static function generateInvoiceNumber(): string
+    public static function generateInvoiceNumber(?int $tenantId = null): string
     {
-        return DB::transaction(function () {
+        return DB::transaction(function () use ($tenantId) {
+            $resolvedTenantId = $tenantId
+                ?? auth()->user()?->tenant_id
+                ?? Shop::withoutGlobalScopes()
+                    ->where('id', auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1)
+                    ->value('tenant_id')
+                ?? 1;
+
+            $tenantShopIds = Shop::withoutGlobalScopes()
+                ->where('tenant_id', $resolvedTenantId)
+                ->pluck('id');
+
             $prefix = Setting::get('so_prefix', 'SO-');
             $digits = (int) Setting::get('number_digits', 4);
             $datePart = now()->format('Ymd');
             $fullPrefix = $prefix . $datePart;
 
-            $lastOrder = self::where('invoice_number', 'like', "{$fullPrefix}%")
+            $lastOrder = self::withoutGlobalScopes()
+                ->whereIn('shop_id', $tenantShopIds)
+                ->where('invoice_number', 'like', "{$fullPrefix}%")
                 ->lockForUpdate()
                 ->orderBy('invoice_number', 'desc')
                 ->first();
 
-            $nextNumber = $lastOrder ? (int) substr($lastOrder->invoice_number, -$digits) + 1 : 1;
+            $nextNumber = $lastOrder
+                ? (int) substr($lastOrder->invoice_number, -$digits) + 1
+                : 1;
+
             return $fullPrefix . str_pad($nextNumber, $digits, '0', STR_PAD_LEFT);
         });
     }

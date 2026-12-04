@@ -246,13 +246,14 @@
 					
 					{{-- 草稿或待審核：顯示執行過帳按鈕（比照採購退貨） --}}
 					@if(!$selectedConversion->isFinalized())
-						<x-button 
-							label="過帳" 
-							icon="o-archive-box" 
+						<x-button
+							label="自動過帳"
+							icon="o-archive-box"
 							class="btn-warning flex-1"
 							wire:click="submitConversionPost({{ $selectedConversion->id }})"
-							wire:confirm="確定要執行庫存過帳嗎？此操作將會增減庫存並產生會計分錄！"
-							spinner 
+							tooltip="執行庫存異動與自動過帳"
+							wire:confirm="確定要執行庫存異動與自動過帳嗎？此操作將會增減庫存並產生會計分錄！"
+							spinner
 						/>
 					@endif
 					

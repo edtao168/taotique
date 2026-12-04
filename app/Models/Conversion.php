@@ -231,7 +231,13 @@ class Conversion extends Model
      */
     public function canBePosted(): bool
     {
-        return !$this->isFinalized() && $this->status !== WorkflowStatus::CANCELLED;
+        return !$this->isFinalized()
+            && $this->status !== WorkflowStatus::CANCELLED
+            && in_array($this->status, [
+                WorkflowStatus::DRAFT,
+                WorkflowStatus::PENDING,
+                WorkflowStatus::APPROVED,
+            ], true);
     }
 
     /**
@@ -241,92 +247,81 @@ class Conversion extends Model
     public function post(): void
     {
         DB::transaction(function () {
-            if (!$this->canBePosted()) {
-                throw new \Exception("單據 #{$this->conversion_no} 目前狀態為 {$this->status->label()}，不符合過帳條件。");
+            $frozenConversion = self::where('id', $this->id)->lockForUpdate()->firstOrFail();
+
+            if (!$frozenConversion->canBePosted()) {
+                throw new \RuntimeException("單據 #{$frozenConversion->conversion_no} 目前狀態為 {$frozenConversion->status->label()}，不符合過帳條件。");
             }
 
-            // 1. 載入關聯資料
-            $this->load(['items.product', 'warehouse']);
+            if (in_array($frozenConversion->status, [WorkflowStatus::DRAFT, WorkflowStatus::PENDING], true)) {
+                $frozenConversion->approve(auth()->user());
+            }
 
-            // 2. 庫存異動
-            foreach ($this->items as $item) {
+            $frozenConversion->load(['items.product', 'warehouse']);
+
+            foreach ($frozenConversion->items as $item) {
                 $productLabel = ($item->product->sku ?: '') . ' - ' . ($item->product->name ?: '未知商品');
-                
-                // type = 1: 投入（庫存減少）
-                // type = 2: 產出（庫存增加）
-                $quantity = $item->type == 1 
-                    ? -abs($item->quantity)  // 減少
-                    : abs($item->quantity);   // 增加
+
+                $quantity = $item->type == 1
+                    ? -abs($item->quantity)
+                    : abs($item->quantity);
 
                 $inventory = Inventory::where([
-                    'shop_id' => $this->shop_id,
-                    'warehouse_id' => $this->warehouse_id,
-                    'product_id' => $item->product_id,
+                    'shop_id'      => $frozenConversion->shop_id,
+                    'warehouse_id' => $frozenConversion->warehouse_id,
+                    'product_id'   => $item->product_id,
                 ])->lockForUpdate()->first();
 
                 if ($item->type == 1) {
-                    // 投入：必須有庫存才能減少
                     if (!$inventory) {
-                        throw new \Exception("商品 {$productLabel} 庫存記錄不存在，無法執行投入扣庫。");
+                        throw new \RuntimeException("商品 {$productLabel} 庫存記錄不存在，無法執行投入扣庫。");
                     }
 
                     $newQty = bcadd((string) $inventory->quantity, (string) $quantity, self::DECIMAL_PRECISION);
                     if (bccomp($newQty, '0', self::DECIMAL_PRECISION) < 0) {
-                        throw new \Exception("商品 {$productLabel} 庫存不足。當前庫存：{$inventory->quantity}，投入數量：{$item->quantity}");
+                        throw new \RuntimeException("商品 {$productLabel} 庫存不足。當前庫存：{$inventory->quantity}，投入數量：{$item->quantity}");
                     }
                     $inventory->quantity = $newQty;
                     $inventory->save();
                 } else {
-                    // 產出：如果沒有庫存記錄就新增
                     if ($inventory) {
                         $inventory->quantity = bcadd((string) $inventory->quantity, (string) $quantity, self::DECIMAL_PRECISION);
                         $inventory->save();
                     } else {
                         Inventory::create([
-                            'shop_id' => $this->shop_id,
-                            'warehouse_id' => $this->warehouse_id,
-                            'product_id' => $item->product_id,
-                            'quantity' => $quantity,
-                            'cost' => $item->cost_snapshot ?? 0,
+                            'shop_id'      => $frozenConversion->shop_id,
+                            'warehouse_id' => $frozenConversion->warehouse_id,
+                            'product_id'   => $item->product_id,
+                            'quantity'     => $quantity,
+                            'cost'         => $item->cost_snapshot ?? 0,
                         ]);
                     }
                 }
 
-                // 庫存流水
                 DB::table('inventory_movements')->insert([
-                    'shop_id' => $this->shop_id,
-                    'warehouse_id' => $this->warehouse_id,
-                    'product_id' => $item->product_id,
-                    'quantity' => (float) $quantity,
+                    'shop_id'       => $frozenConversion->shop_id,
+                    'warehouse_id'  => $frozenConversion->warehouse_id,
+                    'product_id'    => $item->product_id,
+                    'quantity'      => (float) $quantity,
                     'cost_snapshot' => $item->cost_snapshot ?? '0.0000',
-                    'type' => $item->type == 1 ? 'conversion_input' : 'conversion_output',
-                    'reference' => $this->conversion_no,
-                    'remark' => $item->type == 1 ? '拆裝投入扣庫' : '拆裝產出入庫',
-                    'user_id' => auth()->id(),
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                    'type'          => $item->type == 1 ? 'conversion_input' : 'conversion_output',
+                    'reference'     => $frozenConversion->conversion_no,
+                    'remark'        => $item->type == 1 ? '拆裝投入扣庫' : '拆裝產出入庫',
+                    'user_id'       => auth()->id(),
+                    'created_at'    => now(),
+                    'updated_at'    => now(),
                 ]);
             }
 
-            // 3. 會計過帳（使用 conversion_post 規則）
-            $this->postJournal('conversion_post');
+            $frozenConversion->postJournal('conversion_post');
 
-            // 4. 更新狀態為已結案
-            $this->status = WorkflowStatus::COMPLETED;
-            $this->approved_by = auth()->id();
-            $this->approved_at = now();
-            $this->save();
-
-            \Log::info("拆裝單過帳完成", [
-                'conversion_id' => $this->id,
-                'conversion_no' => $this->conversion_no,
-                'input_total_cost' => $this->getInputTotalCost(),
-                'output_total_cost' => $this->getOutputTotalCost(),
-                'variance' => $this->getCostVariance(),
-            ]);
+            $frozenConversion->status = WorkflowStatus::COMPLETED;
+            $frozenConversion->approved_by = auth()->id();
+            $frozenConversion->approved_at = now();
+            $frozenConversion->save();
         });
     }
-
+	
     // =========================================================================
     // 關聯關係
     // =========================================================================
@@ -386,18 +381,37 @@ class Conversion extends Model
         });
     }
 
-    public static function generateConversionNo(): string
+    public static function generateConversionNo(?int $tenantId = null): string
     {
-        $prefix = 'IC-';
-        $date = now()->format('Ymd');
+        return DB::transaction(function () use ($tenantId) {
+            $resolvedTenantId = $tenantId
+                ?? auth()->user()?->tenant_id
+                ?? Shop::withoutGlobalScopes()
+                    ->where('id', auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1)
+                    ->value('tenant_id')
+                ?? 1;
 
-        $lastOrder = self::where('conversion_no', 'like', $prefix . $date . '%')
-            ->orderBy('id', 'desc')
-            ->first();
+            $tenantShopIds = Shop::withoutGlobalScopes()
+                ->where('tenant_id', $resolvedTenantId)
+                ->pluck('id');
 
-        $sequence = $lastOrder ? (int) substr($lastOrder->conversion_no, -4) + 1 : 1;
-        $digits = 4;
+            $prefix = Setting::get('ic_prefix', 'IC-');
+            $digits = (int) Setting::get('number_digits', 4);
+            $datePart = now()->format('Ymd');
+            $fullPrefix = $prefix . $datePart;
 
-        return $prefix . $date . str_pad($sequence, $digits, '0', STR_PAD_LEFT);
+            $lastOrder = self::withoutGlobalScopes()
+                ->whereIn('shop_id', $tenantShopIds)
+                ->where('conversion_no', 'like', "{$fullPrefix}%")
+                ->lockForUpdate()
+                ->orderBy('conversion_no', 'desc')
+                ->first();
+
+            $nextNumber = $lastOrder
+                ? (int) substr($lastOrder->conversion_no, -$digits) + 1
+                : 1;
+
+            return $fullPrefix . str_pad($nextNumber, $digits, '0', STR_PAD_LEFT);
+        });
     }
 }

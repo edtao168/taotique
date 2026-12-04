@@ -90,16 +90,16 @@
                     <div class="stat p-4">
                         <div class="stat-title text-xs">單據狀態</div>
                         <div class="stat-value text-lg mt-1 flex items-center gap-2">
-                            @if($selectedReturn->status === 'pending')
-                                <span class="text-warning">● 待處理入庫</span>
-                            @elseif($selectedReturn->status === 'approved')
-                                <span class="text-info">● 已入庫 / 待財務過帳</span>
-                            @elseif($selectedReturn->status === 'completed')
-                                <span class="text-success">● 已完成結案</span>
-                            @else
-                                <span class="text-gray-400">● 已取消</span>
-                            @endif
-                        </div>
+							@if($selectedReturn->status === 'pending')
+								<span class="text-warning">● 待處理入庫</span>
+							@elseif($selectedReturn->status === 'approved')
+								<span class="text-info">● 已入庫 / 待自動過帳</span>
+							@elseif($selectedReturn->status === 'completed')
+								<span class="text-success">● 已完成自動過帳</span>
+							@else
+								<span class="text-gray-400">● 已取消</span>
+							@endif
+						</div>
                         <div class="stat-desc text-xs mt-1">經辦人: {{ $selectedReturn->user->name ?? '系統' }}</div>
                     </div>
                 </div>
@@ -189,16 +189,15 @@
 				
 					{{-- 待處理 -> 觸發退貨入庫 --}}
 					@if($selectedReturn->status === 'pending')
-
-					<x-button 
-						label="入庫過帳" 
-						icon="o-archive-box" 
-						wire:click="submitReturnPost({{ $selectedReturn->id }})" 
-						wire:loading.attr="disabled"
-						tooltip="完成入庫並產生日記賬"
-						class="btn-warning flex-1 text-base-100 font-bold tooltip-bottom"
-						wire:confirm="確定要執行入庫回補庫存嗎？這將會同步產生會計日記帳與主營成本結轉！"
-						spinner 
+						<x-button
+							label="入庫並自動過帳"
+							icon="o-archive-box"
+							wire:click="submitReturnPost({{ $selectedReturn->id }})"
+							wire:loading.attr="disabled"
+							tooltip="完成入庫並執行自動過帳"
+							class="btn-warning flex-1 text-base-100 font-bold tooltip-bottom"
+							wire:confirm="確定要執行入庫回補庫存嗎？這將會同步執行自動過帳與成本沖減！"
+							spinner
 						/>
 					@endif
 					

@@ -12,12 +12,13 @@ use App\Models\Setting;
 use App\Models\Shop;
 use App\Traits\HasBarcodeScanner;
 use App\Traits\HasMultiProductPicker;
+use App\Traits\WithAlert;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class Create extends Component
 {
-    use HasBarcodeScanner, HasMultiProductPicker, Toast;
+    use HasBarcodeScanner, HasMultiProductPicker, WithAlert;
 
     public ?Sale $sale = null;
     public bool $isEdit = false;
@@ -99,10 +100,12 @@ class Create extends Component
             })->toArray();
             
             $this->calculateAll();
-        } else {           
+        } else {
+            $defaultShopId = (int) (auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1);
+
             $this->invoice_number = Sale::generateInvoiceNumber();
-            
-            $this->form['shop_id'] = (int) (auth()->user()->shop_id ?? 1); 
+
+            $this->form['shop_id'] = $defaultShopId;
             $this->form['customer_id'] = 1;
             $this->form['user_id'] = (int) (auth()->id() ?? 1);
             $this->form['sold_at'] = now()->format('Y-m-d\TH:i');
@@ -111,7 +114,7 @@ class Create extends Component
             $this->form['channel_id'] = (int) (Channel::active()->first()?->id ?? 1);
             $this->form['payment_method'] = 'cash';
             $this->form['remark'] = '';
-            
+
             $this->addRow();
         }
     }
@@ -291,89 +294,88 @@ class Create extends Component
     {
         $product = Product::where('barcode', $barcode)->first();
         if (!$product) {
-            $this->error("找不到條碼: {$barcode}");
+            $this->showErrorAlert('找不到商品條碼', "系統中查無條碼：{$barcode}");
             return;
         }
 
         $this->items[] = [
-            'product_id' => $product->id,
-            'name'       => $product->full_display_name,
-            'sku'        => $product->sku,
+            'product_id'   => $product->id,
+            'name'         => $product->full_display_name,
+            'sku'          => $product->sku,
             'warehouse_id' => (int) ($this->form['warehouse_id'] ?? 1),
-            'quantity'   => '1.0000',
-            'price'      => (string) $product->price,
-            'subtotal'   => (string) $product->price,
+            'quantity'     => '1.0000',
+            'price'        => (string) $product->price,
+            'subtotal'     => (string) $product->price,
         ];
         $this->calculateAll();
     }
 	
 	public function updatedSubtotal()
-	{
-		$discount = $this->discount ?? '0';
-		$this->customer_total = bcsub($this->subtotal, $discount, 2);
-	}
+    {
+        $discount = (string) ($this->form['seller_discount'] ?? '0.0000');
+        $subtotal = (string) ($this->form['subtotal'] ?? '0.0000');
+        $this->form['customer_total'] = bcsub($subtotal, $discount, 4);
+    }
 
 	public function save()
-	{
-		$this->validate();
+    {
+        if (empty($this->items)) {
+            $this->showErrorAlert('無法儲存銷售單', '請至少加入一項銷售商品明細。');
+            return;
+        }
 
-		try {
+        $this->validate();
 
-			// 1. 準備資料
-			$data = [
-				'shop_id'          => $this->form['shop_id'] ?? 1,
-				'customer_id'      => $this->form['customer_id'],
-				'user_id'          => auth()->id() ?? $this->form['user_id'],
-				'sold_at'          => $this->form['sold_at'] ?? now(),
-				'warehouse_id'     => $this->form['warehouse_id'],
-				'channel_id'       => $this->form['channel_id'],
-				'payment_method'   => $this->form['payment_method'],
-				'remark'           => $this->form['remark'] ?? '',
-				'subtotal'         => $this->form['subtotal'],
-				'customer_total'   => $this->form['customer_total'],
-				'final_net_amount' => $this->form['final_net_amount'],
-			];
-			
-			// ✅ 建立新單時，帶入表單顯示的單號
-			if (!$this->isEdit) {
-				$data['invoice_number'] = $this->form['invoice_number'];
-			}
+        try {
+            DB::transaction(function () {
+                $data = [
+                    'shop_id'          => (int) ($this->form['shop_id'] ?? auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1),
+                    'customer_id'      => $this->form['customer_id'],
+                    'user_id'          => auth()->id() ?? $this->form['user_id'],
+                    'sold_at'          => $this->form['sold_at'] ?? now(),
+                    'warehouse_id'     => $this->form['warehouse_id'],
+                    'channel_id'       => $this->form['channel_id'],
+                    'payment_method'   => $this->form['payment_method'],
+                    'remark'           => $this->form['remark'] ?? '',
+                    'subtotal'         => $this->form['subtotal'],
+                    'customer_total'   => $this->form['customer_total'],
+                    'final_net_amount' => $this->form['final_net_amount'],
+                ];
 
-			// 費用塞進 data（讓 Model 處理）
-			foreach (array_keys(config('business.fee_types', [])) as $feeType) {
-				$data[$feeType] = $this->form[$feeType] ?? '0.0000';
-			}
+                if (!$this->isEdit) {
+                    $data['invoice_number'] = Sale::generateInvoiceNumber();
+                }
 
-			// 明細
-			$items = collect($this->items)->map(fn ($item) => [
-				'product_id'   => $item['product_id'],
-				'warehouse_id' => $item['warehouse_id'],
-				'quantity'     => $item['quantity'],
-				'price'        => $item['price'],
-			])->toArray();
+                foreach (array_keys(config('business.fee_types', [])) as $feeType) {
+                    $data[$feeType] = $this->form[$feeType] ?? '0.0000';
+                }
 
+                $items = collect($this->items)->map(fn ($item) => [
+                    'product_id'   => $item['product_id'],
+                    'warehouse_id' => $item['warehouse_id'],
+                    'quantity'     => $item['quantity'],
+                    'price'        => $item['price'],
+                ])->toArray();
 
-			// 2. 呼叫 Model
-			if ($this->isEdit) {
-				$this->sale->updateWithCalculations($data, $items);
-			} else {
-				Sale::createWithCalculations($data, $items);
-			}
+                if ($this->isEdit) {
+                    $this->sale->updateWithCalculations($data, $items);
+                } else {
+                    Sale::createWithCalculations($data, $items);
+                }
+            });
 
-			$this->success(
-				$this->isEdit ? '銷售單修改成功' : '銷售單建立成功',
-				redirectTo: route('sales.index')
-			);
-		} catch (\Illuminate\Database\QueryException $e) {
-			if (str_contains($e->getMessage(), 'sales_invoice_number_unique')) {
-				$this->error('單號已被使用，請重新整理頁面後再試。');
-			} else {
-				$this->error('儲存失敗：' . $e->getMessage());
-			}
-		} catch (\Exception $e) {
-			$this->error('儲存失敗：' . $e->getMessage());
-		}
-	}
+            $this->showSuccess($this->isEdit ? '銷售單修改成功' : '銷售單建立成功');
+            return $this->redirect(route('sales.index'), navigate: true);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (str_contains($e->getMessage(), 'sales_invoice_number_unique')) {
+                $this->showErrorAlert('單號重複', '銷售單號已被使用，請重新整理頁面後再試。');
+            } else {
+                $this->showErrorAlert('儲存銷售單失敗', $e->getMessage());
+            }
+        } catch (\Throwable $e) {
+            $this->showErrorAlert('儲存銷售單失敗', $e->getMessage());
+        }
+    }
 
     public function render()
     {
