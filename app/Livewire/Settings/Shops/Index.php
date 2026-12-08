@@ -3,12 +3,12 @@
 namespace App\Livewire\Settings\Shops;
 
 use App\Models\Shop;
+use App\Traits\WithAlert;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class Index extends Component
 {
-    use Toast;
+    use WithAlert;
 
     public $search = '';
     public bool $shopModal = false;
@@ -56,10 +56,10 @@ class Index extends Component
 
         if ($this->editingShop) {
             $this->editingShop->update($data);
-            $this->success('營業點已更新');
+            $this->showSuccess('營業點已更新'); // 👈 改用 WithAlert 的方法
         } else {
             Shop::create($data);
-            $this->success('營業點已建立');
+            $this->showSuccess('營業點已建立'); // 👈 改用 WithAlert 的方法
         }
 
         // 儲存成功後重置並關閉
@@ -70,9 +70,10 @@ class Index extends Component
     {
         try {
             $shop->delete();
-            $this->success('營業點已刪除');
+            $this->showSuccess('營業點已刪除'); // 👈 改用 WithAlert 的方法
         } catch (\Exception $e) {
-            $this->error('無法刪除，可能有倉庫正關聯此營業點。');
+            // 👈 改用 WithAlert 的錯誤對話框，這樣使用者會看到明顯的 SweetAlert2 彈窗
+            $this->showErrorAlert('無法刪除', '可能有倉庫正關聯此營業點，請先移除關聯倉庫。');
         }
     }
 }

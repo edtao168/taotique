@@ -4,12 +4,12 @@ namespace App\Livewire\Settings\Warehouses;
 
 use App\Models\Warehouse;
 use App\Models\Shop;
+use App\Traits\WithAlert;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class Index extends Component
 {
-    use Toast;
+        use WithAlert;
 
     public $search = '';
     public bool $warehouseModal = false;
@@ -77,10 +77,10 @@ class Index extends Component
 
         if ($this->editingWarehouse) {
             $this->editingWarehouse->update($data);
-            $this->success('倉庫已更新');
+			$this->showSuccess('倉庫已更新');
         } else {
             Warehouse::create($data);
-            $this->success('倉庫已建立');
+			$this->showSuccess('倉庫已建立');
         }
 
         $this->warehouseModal = false;

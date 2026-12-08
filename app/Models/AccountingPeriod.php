@@ -9,10 +9,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AccountingPeriod extends Model
 {
-    use App\Models\Traits\TenantScoped;
+    use TenantScoped;
 	
 	protected $fillable = [
-        'period',
+        'tenant_id',
+        'shop_id',
+		'period',
         'closed_at',
         'closed_by',
         'reopened_at',
@@ -99,7 +101,8 @@ class AccountingPeriod extends Model
     public static function close(string $yearMonth, ?string $note = null, ?int $userId = null): self
     {
         if (self::isClosed($yearMonth)) {
-            throw new \Exception("{$yearMonth} 已經關帳了");
+            //throw new \Exception("{$yearMonth} 已經關帳了");
+			throw new \RuntimeException("{$yearMonth} 已經關帳了");
         }
 
         return self::create([
@@ -116,7 +119,8 @@ class AccountingPeriod extends Model
         $period = self::where('period', $yearMonth)->firstOrFail();
 
         if (!$period->is_closed) {
-            throw new \Exception("{$yearMonth} 尚未關帳，不需要重新開啟");
+            //throw new \Exception("{$yearMonth} 尚未關帳，不需要重新開啟");
+			throw new \RuntimeException("{$yearMonth} 尚未關帳，不需要重新開啟");
         }
 
         $period->update([
