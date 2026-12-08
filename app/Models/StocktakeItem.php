@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Casts\AsDecimal;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StocktakeItem extends Model
 {
-    protected $fillable = [
-        'stocktake_id', 'product_id', 'system_quantity', 
+    use TenantScoped;
+	
+	protected $fillable = [
+        'tenant_id','stocktake_id', 'product_id', 'system_quantity', 
         'actual_quantity', 'cost_price'
     ];
 

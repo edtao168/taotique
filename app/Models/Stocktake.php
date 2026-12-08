@@ -14,7 +14,8 @@ class Stocktake extends Model
     use TenantScoped, ShopScoped;
 
     protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'warehouse_id',
         'user_id',
         'status',
