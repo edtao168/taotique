@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SaleItem extends Model
 {
-    protected $table = 'sale_items';
+    use TenantScoped; // 避免越權漏洞
+	
+	protected $table = 'sale_items';
     
     protected $fillable = [
         'sale_id',

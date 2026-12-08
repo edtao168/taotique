@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
-use \App\Traits\HasShop;
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SaleFee extends Model
-{    
+{
+	use TenantScoped; // 避免越權漏洞
+	
     protected $fillable = [
         'shop_id',
         'sale_id',

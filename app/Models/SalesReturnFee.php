@@ -2,13 +2,13 @@
 
 namespace App\Models;
 
-use App\Traits\HasShop;
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SalesReturnFee extends Model
 {
-    use HasShop; // 規範 5: 多店預留
+    use TenantScoped;
 
     protected $fillable = [
         'shop_id',

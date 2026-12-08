@@ -2,15 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SalesReturnItem extends Model
 {
-    protected $fillable = [
+    use TenantScoped; // 避免越權漏洞
+	
+	protected $fillable = [
         'shop_id',
         'sales_return_id', 
-        'sale_item_id ',
+        'sale_item_id',
         'product_id', 
         'quantity', 
         'unit_price', 

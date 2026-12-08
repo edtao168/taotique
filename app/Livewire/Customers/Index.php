@@ -3,14 +3,14 @@
 namespace App\Livewire\Customers;
 
 use App\Models\Customer;
+use App\Traits\WithAlert;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Mary\Traits\Toast;
 use Illuminate\Database\Eloquent\Builder;
 
 class Index extends Component
 {
-    use WithPagination, Toast;
+    use WithPagination, WithAlert;
 
     public string $search = '';
     public bool $drawer = false;
@@ -55,7 +55,7 @@ class Index extends Component
             $this->formData
         );
 
-        $this->success('客戶資料已儲存');
+		$this->showSuccess('客戶資料已更新');
         $this->drawer = false;
     }
 
@@ -63,37 +63,13 @@ class Index extends Component
     {
         // 檢查是否有庫存關聯，避免刪除有資料的客戶
         if ($customer->sales()->exists()) {
-            $this->error('該客戶已有銷售紀錄，無法刪除');
+			$this->showErrorAlert('無法刪除', '該客戶已有銷售紀錄，無法刪除。');
             return;
         }
 
         $customer->delete();
-        $this->warning('客戶已移至回收桶');
+		$this->showSuccess('客戶資料已移至回收桶');
     }
-
-    public function render()
-	{
-		$headers = [
-			['key' => 'id', 'label' => '#', 'class' => 'w-1'],
-			['key' => 'name', 'label' => '客戶姓名'],
-			['key' => 'phone', 'label' => '聯絡電話'],
-			['key' => 'customer_paid_sum', 'label' => '顧客實付(累計)'],
-			['key' => 'actual_received_sum', 'label' => '我方實收(累計)'],
-		];
-
-		$customers = Customer::query()
-			->withSum('sales as customer_paid_sum', 'customer_total')
-			->withSum('sales as actual_received_sum', 'final_net_amount')
-			->when($this->search, fn(Builder $q) => $q->where('name', 'like', "%{$this->search}%")
-				->orWhere('phone', 'like', "%{$this->search}%"))
-			->latest()
-			->paginate(10);
-
-		return view('livewire.customers.index', [
-			'customers' => $customers,
-			'headers' => $headers
-		]);
-	}
 	
 	/**
 	 * 顯示客戶詳細資料 (查詢模式)
@@ -117,5 +93,29 @@ class Index extends Component
 		// 3. 開啟 Drawer (確保變數名稱與 Blade 中的 wire:model="drawer" 一致)
 		$this->customerSales = $customer->sales->toArray();
 		$this->drawer = true;
+	}
+	
+    public function render()
+	{
+		$headers = [
+			['key' => 'id', 'label' => '#', 'class' => 'w-1'],
+			['key' => 'name', 'label' => '客戶姓名'],
+			['key' => 'phone', 'label' => '聯絡電話'],
+			['key' => 'customer_paid_sum', 'label' => '顧客實付(累計)'],
+			['key' => 'actual_received_sum', 'label' => '我方實收(累計)'],
+		];
+
+		$customers = Customer::query()
+			->withSum('sales as customer_paid_sum', 'customer_total')
+			->withSum('sales as actual_received_sum', 'final_net_amount')
+			->when($this->search, fn(Builder $q) => $q->where('name', 'like', "%{$this->search}%")
+				->orWhere('phone', 'like', "%{$this->search}%"))
+			->latest()
+			->paginate(10);
+
+		return view('livewire.customers.index', [
+			'customers' => $customers,
+			'headers' => $headers
+		]);
 	}
 }

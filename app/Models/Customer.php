@@ -6,13 +6,12 @@ use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\DB;
 
 class Customer extends Model
 {
     use SoftDeletes, TenantScoped;
 	
-	protected $fillable = ['name', 'phone', 'email', 'wechat', 'address', 'notes'];
+	protected $fillable = ['name', 'is_active', 'phone', 'email', 'wechat', 'address', 'notes'];
 
     public function sales(): HasMany
     {

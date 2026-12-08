@@ -3,9 +3,9 @@
 namespace App\Models;
 
 use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use App\Traits\HasAccountAndDynamicSearch;
 use App\Traits\HasAccounting;
-use App\Traits\HasShop;
 use App\Traits\HasWorkflow;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,16 +15,14 @@ use Illuminate\Support\Facades\Log;
 
 class SalesReturn extends Model
 {
-    use HasShop,
-		HasAccounting,
-		HasAccountAndDynamicSearch,
-		HasWorkflow,
-		ShopScoped;
+    use HasAccounting, HasAccountAndDynamicSearch, HasWorkflow,
+		TenantScoped, ShopScoped;
 
     protected $table = 'sales_returns';
 
     protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'warehouse_id',
         'sale_id',
         'return_no',
@@ -357,7 +355,7 @@ class SalesReturn extends Model
         $this->fees_total_amount = $feesSum;
         $this->total_refund_amount = bcsub($itemsSum, $feesSum, self::DECIMAL_PRECISION);
         
-        $this->saveQuietly();
+        //$this->saveQuietly();
     }
 
     // =========================================================================
