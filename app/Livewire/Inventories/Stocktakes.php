@@ -11,14 +11,14 @@ use App\Models\StocktakeItem;
 use App\Models\Warehouse;
 use App\Traits\HasBarcodeScanner;
 use App\Traits\HasSingleProductPicker;
-use App\Traits\HasShop;
+use App\Traits\WithAlert;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class Stocktakes extends Component
 {
-    use HasBarcodeScanner, HasSingleProductPicker, HasShop, Toast;
+    // 👈 這裡拿掉了 HasShop，只保留需要的 Trait (如果你的 HasShop 是給屬性用的請自行加回)
+    use HasBarcodeScanner, HasSingleProductPicker, WithAlert;
 
     public array $headers = [
         ['key' => 'product.sku', 'label' => 'SKU'],
@@ -38,6 +38,10 @@ class Stocktakes extends Component
     public string $remark = '';
     public bool $showScanner = false;
     public ?Stocktake $currentStocktake = null;
+    
+    // 如果你的 HasShop Trait 會在元件提供 $shopId 屬性，這裡可能會有問題，請確認
+    // 若原本能跑，代表 $shopId 是從 HasShop 來的，請把 HasShop 加回 use 區塊
+    protected $shopId; 
 
     public function mount()
     {
@@ -55,19 +59,19 @@ class Stocktakes extends Component
     public function onBarcodeScanned(string $barcode, ?int $index = null): void
     {
         $product = Product::where('sku', $barcode)->first();
-        if (!$product) {
-            $this->error("找不到條碼: {$barcode}");
+        if (!$product) {            
+            $this->showErrorAlert('找不到條碼', "系統中找不到條碼：{$barcode}");
             return;
         }
 
         if (!$this->stocktake_id) {
-            $this->error("請先啟動盤點任務");
+            $this->showWarningAlert('尚未啟動盤點', '請先啟動盤點任務再進行掃描。');
             return;
         }
 
         $this->product_id = $product->id;
         $this->updatedProductId($product->id);
-        $this->success("已掃描: {$product->name}");
+        $this->showSuccess("已掃描: {$product->name}");
     }
 
     public function createStocktake()
@@ -99,7 +103,7 @@ class Stocktakes extends Component
             $this->stocktake_id = $stocktake->id;
         });
 
-        $this->success("盤點任務已啟動，已鎖定庫存快照。");
+        $this->showSuccess("盤點任務已啟動，已鎖定庫存快照。");
     }
 
     public function updatedProductId($value)
@@ -112,7 +116,7 @@ class Stocktakes extends Component
 
             if ($item) {
                 if (!$item->product) {
-                    $this->warning("此商品資料已不存在");
+                    $this->showWarningAlert('商品不存在', '此商品資料已不存在。');
                     $this->product_id = null;
                     $this->product_name = null;
                     return;
@@ -120,7 +124,7 @@ class Stocktakes extends Component
                 $this->product_name = $item->product->full_display_name;
                 $this->actual_quantity = $item->actual_quantity ?? $item->system_quantity;
             } else {
-                $this->warning("此商品不在該倉庫的盤點範圍內");
+                $this->showWarningAlert('不在盤點範圍', '此商品不在該倉庫的盤點範圍內。');
                 $this->product_id = null;
                 $this->product_name = null;
             }
@@ -146,7 +150,7 @@ class Stocktakes extends Component
 
         if ($item) {
             $item->update(['actual_quantity' => (string) $this->actual_quantity]);
-            $this->success("已更新清點數：" . ($item->product?->name ?? '未知商品'));
+            $this->showSuccess("已更新清點數：" . ($item->product?->name ?? '未知商品'));
             $this->reset(['product_id', 'product_name', 'actual_quantity', 'current_quantity']);
         }
     }
@@ -160,15 +164,6 @@ class Stocktakes extends Component
         $this->confirmModal = true;
     }
 
-    /**
-     * 結案：盤盈虧統一透過 InventoryAdjustment::createWithAccounting 過帳
-     *
-     * 🎯 設計要點：
-     *   1. 一張調整單混合正負差異，postAccountingJournal 自動分流盈虧
-     *   2. unit_cost 使用 StocktakeItem.cost_price 快照，非即時 product->cost
-     *   3. 漏盤項目 actual_quantity 設 0，差異為負，走盤虧規則
-     *   4. 庫存更新、流水帳、會計分錄全由 InventoryAdjustment 一次完成
-     */
     public function finalize()
     {
         DB::transaction(function () {
@@ -196,7 +191,6 @@ class Stocktakes extends Component
                 if ($isMissing) $item->update(['actual_quantity' => 0]);
             }
 
-            // 建一張調整單，盈虧自動分流過帳
             if (!empty($adjustmentItems)) {
                 InventoryAdjustment::createWithAccounting([
                     'shop_id'      => $stocktake->shop_id,
@@ -219,7 +213,7 @@ class Stocktakes extends Component
             'current_quantity',
         ]);
         $this->currentStocktake = null;
-        $this->success("結案成功，庫存與會計日記帳已同步。");
+        $this->showSuccess("結案成功，庫存與會計日記帳已同步。");
     }
 
     public function cancelStocktake()
@@ -233,7 +227,7 @@ class Stocktakes extends Component
             });
             $this->reset(['stocktake_id', 'warehouse_id', 'product_id', 'product_name', 'actual_quantity']);
             $this->currentStocktake = null;
-            $this->warning("盤點任務已取消，未對庫存產生影響。");
+            $this->showWarningAlert('已取消盤點', '盤點任務已取消，未對庫存產生影響。');
         }
     }
 

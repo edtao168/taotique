@@ -2,17 +2,21 @@
 
 namespace App\Models;
 
+use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InventoryMovement extends Model
 {
+	use TenantScoped, ShopScoped;
+	
     protected $fillable = [
         'shop_id',
         'product_id',
         'warehouse_id',
         'quantity',
-        'cost_snapshot',   // 🆕 與 Conversion 寫入一致
+        'cost_snapshot',
         'type',
         'reference',
         'remark',

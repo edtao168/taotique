@@ -2,15 +2,16 @@
 
 namespace App\Models;
 
-use App\Models\Traits\TenantScoped; // 👈 新增
-use App\Models\Traits\ShopScoped;   // 👈 新增
+use App\Models\InventoryMovement;
+use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Facades\DB;   // 👈 你的 adjustQuantity 有用到 DB
+use Illuminate\Support\Facades\DB;
 
 class Inventory extends Model
 {
-    use TenantScoped, ShopScoped; // 👈 加上這兩個 Scope
+    use TenantScoped, ShopScoped;
 
     // 開放 Mass Assignment
     protected $guarded = [];
@@ -40,7 +41,7 @@ class Inventory extends Model
             $this->increment('quantity', $amount);
 
             // 2. 寫入流水帳
-            return StockMovement::create([ // 注意：這裡你原本寫 StockMovement，但你的 Model 好像是 InventoryMovement，請確認一下
+            return InventoryMovement::create([
                 'product_id' => $this->product_id,
                 'warehouse_id' => $this->warehouse_id,
                 'quantity' => $amount,

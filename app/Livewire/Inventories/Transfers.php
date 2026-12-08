@@ -7,19 +7,18 @@ use App\Models\Warehouse;
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
 use App\Traits\HasSingleProductPicker;
-use App\Traits\HasShop;
+use App\Traits\WithAlert;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class Transfers extends Component
 {
-    use HasSingleProductPicker, HasShop, Toast;
+    use HasSingleProductPicker, WithAlert;
 
     public ?int $from_warehouse_id = null;
     public ?int $to_warehouse_id = null;
     public ?int $product_id = null;
-    public string $product_name = ''; // 1. 補上顯示名稱，供 <x-product-picker> 顯示
+    public string $product_name = '';
     public string $quantity = '1.0000'; 
     public string $remark = '';
 
@@ -66,7 +65,8 @@ class Transfers extends Component
                 // 2. 數值嚴謹性判斷：使用 bccomp 比較庫存
                 if (!$sourceInv || bccomp($sourceInv->quantity, $this->quantity, 4) === -1) {
                     $currentStock = $sourceInv->quantity ?? '0.0000';
-                    throw new \Exception("來源倉庫存不足！(目前: " . number_format((float)$currentStock, 2) . ")");
+
+                    throw new \RuntimeException("來源倉庫存不足！(目前: " . number_format((float)$currentStock, 2) . ")");
                 }
 
                 // 3. 扣減來源庫存：使用 bcsub
@@ -114,14 +114,14 @@ class Transfers extends Component
                 ]));
             });
 
-            $this->success("調撥完成");
+            $this->showSuccess("調撥完成");
             
             // 重置表單欄位與商品選擇器
             $this->reset(['quantity', 'remark']);
             $this->resetProduct(); // 自動清空 product_id, product_name 並重新刷新下拉選單
 
         } catch (\Exception $e) {
-            $this->error($e->getMessage());
+            $this->showErrorAlert('調撥失敗', $e->getMessage());
         }
     }
 

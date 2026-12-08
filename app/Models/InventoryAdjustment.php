@@ -5,9 +5,10 @@
 namespace App\Models;
 
 use App\Enums\AmountSource;
+use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use App\Services\AccountingService;
 use App\Traits\HasAccounting;
-use App\Traits\HasShop;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Log;
 
 class InventoryAdjustment extends Model
 {
-    use HasShop, HasAccounting;
+    use HasAccounting, TenantScoped, ShopScoped;
 
     private const DECIMAL_PRECISION = 4;
 
@@ -127,7 +128,7 @@ class InventoryAdjustment extends Model
 	public static function createWithAccounting(array $data): self
     {
         return DB::transaction(function () use ($data) {
-            $shopId      = $data['shop_id'] ?? auth()->user()->shop_id ?? 1;
+            $shopId 	 = $data['shop_id'] ?? session('current_shop_id') ?? 1;
             $warehouseId = $data['warehouse_id'];
             $type        = $data['type'] ?? 'miscellaneous_out';
             $remark      = $data['remark'] ?? '庫存調整';

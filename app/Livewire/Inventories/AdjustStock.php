@@ -1,5 +1,4 @@
-<?php
-// [路徑]: app/Livewire/Inventories/AdjustStock.php
+<?php // app/Livewire/Inventories/AdjustStock.php
 
 namespace App\Livewire\Inventories;
 
@@ -8,12 +7,12 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Warehouse;
 use App\Traits\HasSingleProductPicker;
+use App\Traits\WithAlert;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class AdjustStock extends Component
 {
-    use HasSingleProductPicker, Toast;
+    use HasSingleProductPicker, WithAlert;
 
     public $shop_id = 1;
     public $warehouse_id;
@@ -90,7 +89,7 @@ class AdjustStock extends Component
         $this->productSearch = '';
         $this->refreshProductOptions();
 
-        $this->success('庫存調整單已建立，實體庫存與會計日記帳已同步完成！');
+		$this->showSuccess('庫存調整單已建立，實體庫存與會計日記帳已同步完成！');
     }
 
     public function render()
