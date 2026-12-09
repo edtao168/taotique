@@ -1,5 +1,4 @@
 <?php
-// app/Livewire/Accountings/JournalCorrect.php
 
 namespace App\Livewire\Accountings;
 
@@ -468,9 +467,8 @@ class JournalCorrect extends Component
                 }
 
                 $shopId = (int) ($original->shop_id
-                    ?? auth()->user()?->current_shop_id
-                    ?? auth()->user()?->shop_id
-                    ?? 1);
+					?? session('current_shop_id')
+					?? 1);
 
                 $correction = Journal::create([
                     'shop_id'             => $shopId,

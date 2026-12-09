@@ -17,7 +17,6 @@ use Livewire\Component;
 
 class Stocktakes extends Component
 {
-    // 👈 這裡拿掉了 HasShop，只保留需要的 Trait (如果你的 HasShop 是給屬性用的請自行加回)
     use HasBarcodeScanner, HasSingleProductPicker, WithAlert;
 
     public array $headers = [
@@ -38,9 +37,7 @@ class Stocktakes extends Component
     public string $remark = '';
     public bool $showScanner = false;
     public ?Stocktake $currentStocktake = null;
-    
-    // 如果你的 HasShop Trait 會在元件提供 $shopId 屬性，這裡可能會有問題，請確認
-    // 若原本能跑，代表 $shopId 是從 HasShop 來的，請把 HasShop 加回 use 區塊
+
     protected $shopId; 
 
     public function mount()

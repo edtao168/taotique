@@ -129,10 +129,7 @@ class ReturnCreate extends Component
             $return = null;
 
             DB::transaction(function () use (&$return) {
-                $shopId = $this->purchase->shop_id
-                    ?? auth()->user()?->current_shop_id
-                    ?? auth()->user()?->shop_id
-                    ?? 1;
+				$shopId = (int) (session('current_shop_id') ?? 1);
 
                 $returnNo = PurchaseReturn::generatePurchaseReturnNumber();
 

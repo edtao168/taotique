@@ -1,13 +1,11 @@
 <?php
 
-// 檔案路徑：app/Models/PurchaseReturn.php
-
 namespace App\Models;
 
 use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use App\Traits\HasAccounting;
 use App\Traits\HasAccountAndDynamicSearch;
-use App\Traits\HasShop;
 use App\Traits\HasWorkflow;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,16 +14,13 @@ use Illuminate\Support\Facades\DB;
 
 class PurchaseReturn extends Model
 {
-    use HasShop,
-		HasAccounting,
-		HasAccountAndDynamicSearch,
-		HasWorkflow,
-		ShopScoped;
+    use TenantScoped, ShopScoped, HasAccounting, HasAccountAndDynamicSearch, HasWorkflow;
 
     protected $table = 'purchase_returns';
 
     protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'purchase_id',
         'warehouse_id',
         'return_no',
@@ -227,9 +222,9 @@ class PurchaseReturn extends Model
     public static function generatePurchaseReturnNumber(?int $tenantId = null): string
     {
         return DB::transaction(function () use ($tenantId) {
+
             $resolvedTenantId = $tenantId
-                ?? auth()->user()?->tenant_id
-                ?? Shop::withoutGlobalScopes()->where('id', auth()->user()?->current_shop_id ?? 1)->value('tenant_id')
+                ?? session('tenant_id')
                 ?? 1;
 
             $tenantShopIds = Shop::withoutGlobalScopes()

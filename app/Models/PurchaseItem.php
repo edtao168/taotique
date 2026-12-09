@@ -1,17 +1,21 @@
-<?php // 檔案路徑：app/Models/PurchaseItem.php
+<?php
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PurchaseItem extends Model
 {
+	use TenantScoped;
+	
     /**
      * 允許批次賦值的欄位
      */
     protected $fillable = [        
-        'purchase_id',
+        'tenant_id',
+		'purchase_id',
         'product_id',
         'warehouse_id',
         'quantity',

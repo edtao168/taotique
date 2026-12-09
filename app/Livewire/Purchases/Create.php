@@ -219,13 +219,16 @@ class Create extends Component
 
             DB::transaction(function () use (&$msg) {
                 $autoStockIn = Setting::getBool('po_auto_stock_in', true);
+				
+				$shopId = (int) (session('current_shop_id') ?? 1);
 
                 // 確保供應商與倉庫皆屬於當前租戶／店鋪隔離範圍
                 Supplier::findOrFail($this->supplier_id);
                 Warehouse::findOrFail($this->warehouse_id);
 
                 $purchaseData = [
-                    'supplier_id'    => $this->supplier_id,
+                    'shop_id'        => $shopId,
+					'supplier_id'    => $this->supplier_id,
                     'payment_method' => $this->payment_method,
                     'warehouse_id'   => $this->warehouse_id,
                     'user_id'        => auth()->id() ?? 1,

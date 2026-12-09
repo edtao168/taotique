@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\JournalStatus;
 use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use App\Traits\HasWorkflow;
 use App\Services\AccountingService;
 use Illuminate\Database\Eloquent\Model;
@@ -14,12 +15,13 @@ use Illuminate\Support\Facades\DB;
 
 class Journal extends Model
 {
-    use HasWorkflow, ShopScoped;
+    use HasWorkflow, TenantScoped, ShopScoped;
 
     protected $table = 'journals';
 
     protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'currency',
         'exchange_rate',
         'entry_date',

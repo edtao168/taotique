@@ -13,6 +13,7 @@ use App\Models\SaleFee;
 use App\Models\SalesReturn;
 use App\Models\Journal;
 use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use App\Services\AccountingService;
 use App\Traits\HasAccountAndDynamicSearch;
 use App\Traits\HasAccounting;
@@ -24,10 +25,7 @@ use Illuminate\Support\Facades\DB;
 
 class Sale extends Model
 {
-    use HasAccounting, 
-        HasAccountAndDynamicSearch, 
-        HasWorkflow,
-		ShopScoped;
+    use HasAccounting, HasAccountAndDynamicSearch, HasWorkflow,	TenantScoped, ShopScoped;
 
     protected $guarded = [];
 
@@ -706,7 +704,7 @@ class Sale extends Model
 
         static::creating(function ($sale) {
             if (empty($sale->invoice_number)) $sale->invoice_number = self::generateInvoiceNumber();
-            if (empty($sale->shop_id)) $sale->shop_id = auth()->user()->shop_id ?? 1;
+            if (empty($sale->shop_id)) $sale->shop_id = session('current_shop_id') ?? 1;
             // 新建立時預設為 draft
             if (empty($sale->status)) $sale->status = WorkflowStatus::DRAFT->value;
         });
@@ -728,11 +726,8 @@ class Sale extends Model
     {
         return DB::transaction(function () use ($tenantId) {
             $resolvedTenantId = $tenantId
-                ?? auth()->user()?->tenant_id
-                ?? Shop::withoutGlobalScopes()
-                    ->where('id', auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1)
-                    ->value('tenant_id')
-                ?? 1;
+				?? session('tenant_id')
+				?? 1;
 
             $tenantShopIds = Shop::withoutGlobalScopes()
                 ->where('tenant_id', $resolvedTenantId)

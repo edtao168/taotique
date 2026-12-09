@@ -11,7 +11,8 @@ class SalesReturnFee extends Model
     use TenantScoped;
 
     protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'sales_return_id',
         'fee_type',
         'amount',

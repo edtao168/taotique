@@ -2,13 +2,13 @@
 
 namespace App\Models;
 
-//use App\Models\Traits\TenantScoped;
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AccountingRuleLine extends Model
 {
-//    use TenantScoped;
+    use TenantScoped;
 	
 	protected $table = 'accounting_rule_lines';
 

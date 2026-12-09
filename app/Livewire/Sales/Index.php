@@ -1,5 +1,4 @@
 <?php
-// 檔案路徑：app/Livewire/Sales/Index.php
 
 namespace App\Livewire\Sales;
 

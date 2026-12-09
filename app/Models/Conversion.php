@@ -5,6 +5,7 @@ namespace App\Models;
 
 use App\Enums\WorkflowStatus;
 use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use App\Traits\HasAccounting;
 use App\Traits\HasWorkflow;
 use Illuminate\Database\Eloquent\Model;
@@ -13,12 +14,13 @@ use Illuminate\Support\Facades\DB;
 
 class Conversion extends Model
 {
-    use SoftDeletes, HasWorkflow, HasAccounting, ShopScoped;
+    use SoftDeletes, HasWorkflow, HasAccounting, TenantScoped, ShopScoped;
 
     protected $table = 'conversions';
 
     protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'warehouse_id',
         'conversion_no',
         'status',
@@ -367,7 +369,7 @@ class Conversion extends Model
                 $model->user_id = auth()->id();
             }
             if (empty($model->shop_id)) {
-                $model->shop_id = auth()->user()?->shop_id ?? 1;
+                $model->shop_id = session('current_shop_id') ?? 1;
             }
             if (empty($model->status)) {
                 $model->status = WorkflowStatus::DRAFT;
@@ -385,10 +387,7 @@ class Conversion extends Model
     {
         return DB::transaction(function () use ($tenantId) {
             $resolvedTenantId = $tenantId
-                ?? auth()->user()?->tenant_id
-                ?? Shop::withoutGlobalScopes()
-                    ->where('id', auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1)
-                    ->value('tenant_id')
+                ?? session('tenant_id')
                 ?? 1;
 
             $tenantShopIds = Shop::withoutGlobalScopes()

@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ConversionItem extends Model
 {
+	use TenantScoped;
+	
     protected $fillable = [
-        'conversion_id', 
+        'tenant_id',
+		'conversion_id', 
         'product_id', 
         'warehouse_id', 
         'type', 

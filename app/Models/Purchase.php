@@ -13,6 +13,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\Traits\ShopScoped;
+use App\Models\Traits\TenantScoped;
 use App\Traits\HasAccounting;
 use App\Traits\HasWorkflow;
 use Exception;
@@ -23,10 +24,11 @@ use Illuminate\Support\Facades\DB;
 
 class Purchase extends Model
 {
-    use HasAccounting, HasWorkflow, ShopScoped;
+    use HasAccounting, HasWorkflow, TenantScoped, ShopScoped;
 	
 	protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
 		'purchase_number',
 		'status',
         'supplier_id',
@@ -232,13 +234,10 @@ class Purchase extends Model
     {
         static::creating(function ($purchase) {
             if (empty($purchase->shop_id)) {
-                $purchase->shop_id = auth()->user()?->current_shop_id ?? 1;
+                $purchase->shop_id = session('current_shop_id') ?? 1;
             }
             if (empty($purchase->purchase_number)) {
-                $tenantId = Shop::withoutGlobalScopes()
-                    ->where('id', $purchase->shop_id)
-                    ->value('tenant_id');
-                $purchase->purchase_number = self::generatePurchaseNumber($tenantId);
+                $purchase->purchase_number = self::generatePurchaseNumber();
             }
         });
     }
@@ -249,9 +248,9 @@ class Purchase extends Model
     public static function generatePurchaseNumber(?int $tenantId = null): string
     {
         return DB::transaction(function () use ($tenantId) {
+
             $resolvedTenantId = $tenantId
-                ?? auth()->user()?->tenant_id
-                ?? Shop::withoutGlobalScopes()->where('id', auth()->user()?->current_shop_id ?? 1)->value('tenant_id')
+                ?? session('tenant_id')
                 ?? 1;
 
             $tenantShopIds = Shop::withoutGlobalScopes()

@@ -279,7 +279,7 @@ class JournalCreate extends Component
             return;
         }
 
-        $shopId = (int) (auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1);
+        $shopId = (int) (session('current_shop_id') ?? 1);
 
         try {
             DB::transaction(function () use ($shopId) {

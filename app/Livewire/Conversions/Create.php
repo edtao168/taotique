@@ -9,14 +9,13 @@ use App\Models\Product;
 use App\Models\Shop;
 use App\Models\Warehouse;
 use App\Traits\HasProductSearch;
-use App\Traits\HasShop;
 use App\Traits\WithAlert;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 
 class Create extends Component
 {
-    use HasShop, HasProductSearch, WithAlert;
+    use HasProductSearch, WithAlert;
 
     public ?Conversion $conversion = null;
     public bool $isEdit = false;
@@ -301,7 +300,8 @@ class Create extends Component
 
                 foreach ($this->items as $item) {
                     $conversion->items()->create([
-                        'type'          => $item['type'],
+                        'tenant_id'		=> session('tenant_id'),
+						'type'          => $item['type'],
                         'product_id'    => $item['product_id'],
                         'warehouse_id'  => $item['warehouse_id'],
                         'quantity'      => $item['quantity'],

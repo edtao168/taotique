@@ -1,5 +1,4 @@
 <?php
-// 檔案路徑：app/Livewire/Sales/Create.php
 
 namespace App\Livewire\Sales;
 
@@ -101,7 +100,7 @@ class Create extends Component
             
             $this->calculateAll();
         } else {
-            $defaultShopId = (int) (auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1);
+            $defaultShopId = (int) (session('current_shop_id') ?? 1);
 
             $this->invoice_number = Sale::generateInvoiceNumber();
 
@@ -328,8 +327,10 @@ class Create extends Component
 
         try {
             DB::transaction(function () {
+				$shopId = (int) (session('current_shop_id') ?? 1);
+				
                 $data = [
-                    'shop_id'          => (int) ($this->form['shop_id'] ?? auth()->user()?->current_shop_id ?? auth()->user()?->shop_id ?? 1),
+                    'shop_id'          => (int) ($this->form['shop_id'] ?? $shopId),
                     'customer_id'      => $this->form['customer_id'],
                     'user_id'          => auth()->id() ?? $this->form['user_id'],
                     'sold_at'          => $this->form['sold_at'] ?? now(),

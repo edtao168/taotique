@@ -58,8 +58,8 @@
 					<div class="flex items-center gap-3">
 						<div class="avatar">
 							<div class="w-10 rounded-full">
-								@if(auth()->user()->partner?->photo_path)
-									<img src="{{ asset('storage/' . auth()->user()->partner->photo_path) }}" alt="{{ auth()->user()->name }}" />
+								@if(auth()->user()->photo_path)
+									<img src="{{ asset('storage/' . auth()->user()->photo_path) }}" alt="{{ auth()->user()->name }}" />
 								@else
 									<div class="bg-primary text-primary-content rounded-full w-10 flex items-center justify-center text-sm font-medium">
 										{{ auth()->user()->name[0] ?? 'U' }}
@@ -137,7 +137,7 @@
 						<x-menu-item title="通路管理" icon="o-computer-desktop" :link="route('channels.index')" />
 						<x-menu-separator />
 						{{-- 人事與權限分開 --}}
-						<x-menu-item title="夥伴資料維護" icon="o-identification" :link="route('partners.index')" />
+						{{-- <x-menu-item title="夥伴資料維護" icon="o-identification" :link="route('partners.index')" /> --}}
 						{{-- 系統帳號權限：極度敏感，僅限管理員 --}}
 						@can('manage_users')
 							<x-menu-item title="系統帳號權限" icon="o-shield-check" :link="route('users.index')" />

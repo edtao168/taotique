@@ -11,7 +11,8 @@ class SalesReturnItem extends Model
     use TenantScoped; // 避免越權漏洞
 	
 	protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'sales_return_id', 
         'sale_item_id',
         'product_id', 

@@ -2,16 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 
 class PurchaseReturnItem extends Model
 {
+	use TenantScoped;
+	
     protected $fillable = [
-        'shop_id',
-				'purchase_return_id',
-				'purchase_item_id',
+        'tenant_id',
+		'shop_id',
+		'purchase_return_id',
+		'purchase_item_id',
         'product_id',
         'quantity',
         'unit_price',
@@ -19,9 +23,9 @@ class PurchaseReturnItem extends Model
     ];
 
     protected $casts = [        
-			'quantity' 	 => 'decimal:4',
-			'unit_price' => 'decimal:4',
-			'subtotal'   => 'decimal:4',
+		'quantity' 	 => 'decimal:4',
+		'unit_price' => 'decimal:4',
+		'subtotal'   => 'decimal:4',
 			
     ];
 

@@ -38,11 +38,6 @@ class Tenant extends Model
         return $this->hasMany(Supplier::class);
     }
 
-    public function partners()
-    {
-        return $this->hasMany(Partner::class);
-    }
-
     public function accounts()
     {
         return $this->hasMany(Account::class);

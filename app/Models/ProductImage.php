@@ -2,19 +2,24 @@
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 
 class ProductImage extends Model
 {
-    // 允許批次寫入的欄位
-    protected $fillable = ['product_id', 'path', 'is_primary'];
-	
-	// 強制轉型確保邏輯正確
-	protected $casts = [
-		'is_primary' => 'boolean',
-	];
+    use TenantScoped;
 
-    // 反向關聯商品
+    protected $fillable = [
+        'tenant_id',
+        'product_id', 
+        'path', 
+        'is_primary'
+    ];
+	
+    protected $casts = [
+        'is_primary' => 'boolean',
+    ];
+
     public function product()
     {
         return $this->belongsTo(Product::class);

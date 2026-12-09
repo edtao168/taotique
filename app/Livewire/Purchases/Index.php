@@ -106,28 +106,28 @@ class Index extends Component
 
         try {
             DB::transaction(function () use ($purchase) {
-                if ($this->shouldSyncInventory) {
-                    foreach ($purchase->items as $item) {
-                        $inventory = Inventory::where('shop_id', $purchase->shop_id ?? 1)
-                            ->where('product_id', $item->product_id)
-                            ->where('warehouse_id', $item->warehouse_id)
-                            ->lockForUpdate()
-                            ->first();
+				if ($this->shouldSyncInventory) {
+					foreach ($purchase->items as $item) {
 
-                        if ($inventory) {
-                            $newQty = bcsub((string) $inventory->quantity, (string) $item->quantity, 4);
+						$inventory = Inventory::where('product_id', $item->product_id)
+							->where('warehouse_id', $item->warehouse_id)
+							->lockForUpdate()
+							->first();
 
-                            if (bccomp($newQty, '0', 4) <= 0) {
-                                $inventory->delete();
-                            } else {
-                                $inventory->update(['quantity' => $newQty]);
-                            }
-                        }
-                    }
-                }
+						if ($inventory) {
+							$newQty = bcsub((string) $inventory->quantity, (string) $item->quantity, 4);
 
-                $purchase->delete();
-            });
+							if (bccomp($newQty, '0', 4) <= 0) {
+								$inventory->delete();
+							} else {
+								$inventory->update(['quantity' => $newQty]);
+							}
+						}
+					}
+				}
+
+				$purchase->delete();
+			});
 
             $this->selectedPurchase = null;
             $this->drawer = false;

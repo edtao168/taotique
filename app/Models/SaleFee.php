@@ -11,7 +11,8 @@ class SaleFee extends Model
 	use TenantScoped; // 避免越權漏洞
 	
     protected $fillable = [
-        'shop_id',
+        'tenant_id',
+		'shop_id',
         'sale_id',
         'fee_type',
         'amount',
