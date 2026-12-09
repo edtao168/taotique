@@ -4,20 +4,24 @@ namespace App\Models;
 
 use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\belongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AccountingRule extends Model
 {
     use TenantScoped;
 	
-	// 顯式定義資料表名稱
     protected $table = 'accounting_rules';
 
-    // 允許批量賦值的欄位
-    protected $fillable = ['event_type', 'shop_id', 'is_active'];
+    protected $fillable = [
+        'tenant_id', 
+        'event_type',
+		'name',
+        'shop_id', 
+        'is_active'
+    ];
 	
-	protected $casts = [
+    protected $casts = [
         'is_active' => 'boolean',
     ];
 
@@ -26,8 +30,9 @@ class AccountingRule extends Model
         return $this->hasMany(AccountingRuleLine::class);
     }
 	
-	public function account(): belongsTo
-	{
-		return $this->belongsTo(Account::class);
-	}
+    // 這個關聯保留，但請注意大小寫
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(Account::class);
+    }
 }

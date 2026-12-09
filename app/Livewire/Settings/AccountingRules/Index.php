@@ -1,5 +1,4 @@
-<?php
-// app/Livewire/Settings/AccountingRules/Index.php
+<?php // app/Livewire/Settings/AccountingRules/Index.php
 
 namespace App\Livewire\Settings\AccountingRules;
 
@@ -8,12 +7,12 @@ use App\Models\AccountingRule;
 use App\Models\AccountingRuleLine;
 use App\Models\Account;
 use App\Traits\HasAccountAndDynamicSearch;
+use App\Traits\WithAlert;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class Index extends Component
 {
-    use Toast, HasAccountAndDynamicSearch;
+    use WithAlert, HasAccountAndDynamicSearch;
 
     public $search = '';
     public bool $myModal = false;
@@ -21,6 +20,7 @@ class Index extends Component
 
     // 主檔欄位
     public $event_type = '';
+    public $name = '';
     public $is_active = true;
 
     // 明細行
@@ -31,6 +31,7 @@ class Index extends Component
 
     protected $rules = [
         'event_type' => 'required|string|max:100',
+        'name' => 'nullable|string|max:100',
         'is_active' => 'boolean',
         'lines' => 'required|array|min:2',
         'lines.*.combined_value' => 'required|string|max:50',
@@ -41,16 +42,13 @@ class Index extends Component
 
     public function mount()
     {
-        // 初始化載入不帶關鍵字的聯邦清單，供預設下拉顯示
         $this->comboOptions = $this->searchAccounts();
-        
-        // 🎯 預先載入金額來源選項（只載入一次）
         $this->amountSources = AmountSource::options();
     }
 
     public function create()
     {
-        $this->reset(['event_type', 'is_active', 'lines', 'editingItem']);
+        $this->reset(['event_type', 'name', 'is_active', 'lines', 'editingItem']);
         $this->is_active = true;
         $this->lines = [
             ['combined_value' => 'DYNAMIC:sale:payment', 'entry_type' => 'debit', 'amount_source' => '', 'ratio' => 1],
@@ -63,6 +61,7 @@ class Index extends Component
     {
         $this->editingItem = $item;
         $this->event_type = $item->event_type;
+        $this->name = $item->name;
         $this->is_active = $item->is_active;
         
         $this->lines = $item->lines->map(fn($line) => [
@@ -95,31 +94,24 @@ class Index extends Component
     public function delete(AccountingRule $item)
     {
         $item->delete();
-        $this->success('規則已刪除');
+        $this->showSuccess('規則已刪除'); // 👈 WithAlert
     }
 
     public function toggleActive(AccountingRule $item)
     {
         $item->update(['is_active' => !$item->is_active]);
-        $this->success($item->is_active ? '已啟用' : '已停用');
+        $this->showSuccess($item->is_active ? '已啟用' : '已停用'); // 👈 WithAlert
     }
     
-    /**
-     * 🎯 滿足 HasAccountAndDynamicSearch Trait 的抽象方法約束
-     */
     public function resolveDynamicAccount(string $dynamicSpec, ?array $context = null): string
     {
         return '';
     }
 
-    /**
-     * 🎯 滿足 HasAccountAndDynamicSearch Trait 的抽象方法約束
-     */
     public function getAmountFromSource(string $source, mixed $context = null): string
     {
         return '0.0000';
     }
-
 
     public function save()
     {
@@ -135,7 +127,7 @@ class Index extends Component
         $debitCount = collect($this->lines)->where('entry_type', 'debit')->count();
         $creditCount = collect($this->lines)->where('entry_type', 'credit')->count();
         if ($debitCount == 0 || $creditCount == 0) {
-            $this->error('至少需要一筆借方和一筆貸方');
+            $this->showErrorAlert('分錄錯誤', '至少需要一筆借方和一筆貸方'); // 👈 WithAlert
             return;
         }
 
@@ -144,8 +136,9 @@ class Index extends Component
                 ['id' => $this->editingItem?->id],
                 [
                     'event_type' => $this->event_type,
-                    'is_active' => $this->is_active,
-                    'shop_id' => 1,
+                    'name'       => $this->name, // 👈 寫入 name
+                    'is_active'  => $this->is_active,
+                    'shop_id'    => 1,
                 ]
             );
 
@@ -160,38 +153,25 @@ class Index extends Component
 				$accountId = null;
 				$accountCode = null;
 				
-				// 判斷類型
 				if (str_starts_with($combinedValue, 'DYNAMIC:')) {
-					// 動態科目：只存 account_code
 					$accountCode = $combinedValue;
 					$accountId = null;
 				} elseif (is_numeric($combinedValue)) {
-					// 可能是 ID 或 科目代碼
-					
-					// 先嘗試當作 ID 查詢
 					$account = Account::find((int)$combinedValue);
-					
 					if ($account) {
-						// 找到 → 是 ID
 						$accountId = $account->id;
 						$accountCode = $account->code;
 					} else {
-						// 找不到 → 可能是科目代碼（如 222104）
 						$account = Account::where('code', (string)$combinedValue)->first();
-						
 						if ($account) {
-							// 找到科目代碼
 							$accountId = $account->id;
 							$accountCode = $account->code;
 						} else {
-							// 真的找不到
 							throw new \Exception("無法辨識的科目：{$combinedValue}");
 						}
 					}
 				} else {
-					// 其他情況（純字串科目代碼）
 					$account = Account::where('code', $combinedValue)->first();
-					
 					if ($account) {
 						$accountId = $account->id;
 						$accountCode = $account->code;
@@ -214,28 +194,27 @@ class Index extends Component
 			}
         });
 
-        $this->success($this->editingItem ? '規則已更新' : '新規則已建立');
+        $this->showSuccess($this->editingItem ? '規則已更新' : '新規則已建立');
         $this->myModal = false;
-        $this->reset(['event_type', 'is_active', 'lines', 'editingItem']);
+        $this->reset(['event_type', 'name', 'is_active', 'lines', 'editingItem']);
     }
     
     public function render()
     {
         $headers = [
-            ['key' => 'event_type', 'label' => '事件類型', 'class' => 'font-mono'],
+            ['key' => 'name', 'label' => '規則名稱', 'class' => 'font-mono'],
             ['key' => 'lines_summary', 'label' => '分錄摘要'],
             ['key' => 'status', 'label' => '狀態', 'class' => 'w-20'],
             ['key' => 'actions', 'label' => '', 'sortable' => false],
         ];
 
         $rows = AccountingRule::with(['lines.account'])
-            ->when($this->search, fn($q) => $q->where('event_type', 'like', "%{$this->search}%"))
+            ->when($this->search, fn($q) => $q->where('event_type', 'like', "%{$this->search}%")->orWhere('name', 'like', "%{$this->search}%")) // 👈 支援 name 搜尋
             ->orderBy('event_type')
             ->get();
             
-        // 預先快取所有 account_code 對應的科目
         $allCodes = $rows->flatMap(fn($rule) => $rule->lines)
-            ->filter(fn($line) => $line->account_code && !$line->is_dynamic && !$line->account_id)
+            ->filter(fn($line) => $line->account_code && !str_starts_with($line->account_code, 'DYNAMIC:') && !$line->account_id) // 👈 修正判斷
             ->pluck('account_code')
             ->unique();
             
@@ -246,7 +225,7 @@ class Index extends Component
         return view('livewire.settings.accounting-rules.index', [
             'rows' => $rows,
             'headers' => $headers,
-            'amountSources' => $this->amountSources,  // 直接使用屬性
+            'amountSources' => $this->amountSources,
             'entryTypes' => [
                 ['value' => 'debit', 'label' => '借方'],
                 ['value' => 'credit', 'label' => '貸方'],

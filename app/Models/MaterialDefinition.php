@@ -10,5 +10,5 @@ class MaterialDefinition extends Model
 {
     use SoftDeletes, TenantScoped;
 	
-	protected $fillable = ['bb_code', 'c_code', 'name', 'market_names'];
+	protected $fillable = ['tenant_id', 'bb_code', 'c_code', 'name', 'market_names'];
 }

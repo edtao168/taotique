@@ -9,11 +9,10 @@ use App\Models\Product;
 use App\Traits\WithAlert;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
-use Mary\Traits\Toast;
 
 class Index extends Component
 {
-    use Toast, WithAlert;
+    use WithAlert;
 
     public $search = '';
     public bool $myModal = false;
@@ -63,34 +62,40 @@ class Index extends Component
     }
 
     public function save()
-    {
-        if ($this->editingItem) {
-            // 編輯模式：大類 code 鎖定不修改，僅驗證並更新類別名稱與備註
-            $validated = $this->validate([
-                'name' => ['required', 'string', 'max:255'],
-                'remark' => ['nullable', 'string', 'max:255'],
-            ]);
+	{
+		if ($this->editingItem) {
+			$validated = $this->validate([
+				'name' => ['required', 'string', 'max:255'],
+				'remark' => ['nullable', 'string', 'max:255'],
+			]);
 
-            $this->editingItem->update([
-                'name' => $validated['name'],
-                'remark' => $validated['remark'],
-            ]);
+			$this->editingItem->update([
+				'name' => $validated['name'],
+				'remark' => $validated['remark'],
+			]);
 
-            $this->success('類別已更新');
-        } else {
-            // 新增模式：驗證大類 code 長度與唯一性
-            $validated = $this->validate([
-                'code' => ['required', 'string', 'size:1', Rule::unique('category_definitions', 'code')],
-                'name' => ['required', 'string', 'max:255'],
-                'remark' => ['nullable', 'string', 'max:255'],
-            ]);
+			$this->showSuccess('類別已更新');
+		} else {
+			// 👈 改成只檢查當前租戶的唯一性
+			$tenantId = session('tenant_id') ?? auth()->user()?->tenant_id;
+			
+			$validated = $this->validate([
+				'code' => [
+					'required', 
+					'string', 
+					'size:1', 
+					Rule::unique('category_definitions', 'code')->where('tenant_id', $tenantId)
+				],
+				'name' => ['required', 'string', 'max:255'],
+				'remark' => ['nullable', 'string', 'max:255'],
+			]);
 
-            CategoryDefinition::create($validated);
-            $this->success('新類別已建立');
-        }
+			CategoryDefinition::create($validated);
+			$this->showSuccess('新類別已建立');
+		}
 
-        $this->reset(['code', 'name', 'remark', 'editingItem', 'myModal']);
-    }
+		$this->reset(['code', 'name', 'remark', 'editingItem', 'myModal']);
+	}
 
     public function delete(CategoryDefinition $item)
     {

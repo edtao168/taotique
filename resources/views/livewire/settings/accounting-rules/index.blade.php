@@ -2,7 +2,7 @@
 <div>
     <x-header title="自動過帳規則" subtitle="定義各事件對應的會計分錄" separator>
         <x-slot:actions>
-            <x-input wire:model.live="search" placeholder="搜尋事件類型..." icon="o-magnifying-glass" />
+            <x-input wire:model.live="search" placeholder="搜尋事件類型或名稱..." icon="o-magnifying-glass" />
             <x-button label="新增規則" wire:click="create" icon="o-plus" class="btn-primary" />
         </x-slot:actions>
     </x-header>
@@ -11,33 +11,44 @@
         {{-- PC 端表格 --}}
         <div class="hidden md:block">
             <x-table :headers="$headers" :rows="$rows" @row-click="$wire.edit($event.detail.id)" sticky class="cursor-pointer">
-                {{-- 針對 event_type 欄位做自訂，以便在前方加上 ID --}}
-                @scope('cell_event_type', $item)
-                    <div class="font-mono text-sm">
-                        <span class="text-gray-400 mr-1">#{{ $item->id }}</span>
-                        <span class="font-bold">{{ $item->event_type }}</span>
+                {{-- 規則名稱 --}}
+                @scope('cell_name', $item)
+                    <div class="flex flex-col justify-center py-1">
+                        {{-- 中文名稱 (主標題)：粗體、深色 --}}
+                        <div class="font-bold text-base text-base-content">
+                            {{ $item->name ?: '' }}
+                        </div>
+                        {{-- 英文代碼 (副標題)：小字、灰色、等寬字體 --}}
+                        <div class="text-xs text-gray-400 font-mono mt-0.5 flex items-center gap-1">
+                            <span>#{{ $item->id }}</span>
+                            <span>|</span>
+                            <span>{{ $item->event_type }}</span>
+                        </div>
                     </div>
                 @endscope
 
+                {{-- 分錄摘要 --}}
                 @scope('cell_lines_summary', $item)
                     <div class="text-sm">
                         @foreach($item->lines as $line)
                             @php
-                                // 使用快取的科目映射或動態解析
-                                if ($line->is_dynamic) {
+                                $code = $line->account_code ?? '';
+                                $isDynamic = str_starts_with($code, 'DYNAMIC:');
+                                
+                                if ($isDynamic) {
                                     $displayType = 'dynamic';
-                                    $displaySpec = substr($line->account_code, 8);
+                                    $displaySpec = substr($code, 8); // 去掉 "DYNAMIC:"
                                 } elseif ($line->account_id && $line->account) {
                                     $displayType = 'account';
                                     $displayCode = $line->account->code;
                                     $displayName = $line->account->name;
-                                } elseif ($line->account_code && isset($codeToAccountMap[$line->account_code])) {
+                                } elseif ($code && isset($codeToAccountMap[$code])) {
                                     $displayType = 'account';
-                                    $displayCode = $codeToAccountMap[$line->account_code]->code;
-                                    $displayName = $codeToAccountMap[$line->account_code]->name;
+                                    $displayCode = $codeToAccountMap[$code]->code;
+                                    $displayName = $codeToAccountMap[$code]->name;
                                 } else {
                                     $displayType = 'missing';
-                                    $displayCode = $line->account_code ?? 'N/A';
+                                    $displayCode = $code ?: 'N/A';
                                 }
                             @endphp
                             
@@ -89,19 +100,24 @@
                             </div>
                         </div>
                         <div class="divider my-1"></div>
+                        
+                        {{-- 手機端分錄摘要 --}}
                         @foreach($item->lines as $line)
                             @php
-                                if ($line->is_dynamic) {
-                                    $displayText = '[動態: ' . substr($line->account_code, 8) . ']';
+                                $code = $line->account_code ?? '';
+                                $isDynamic = str_starts_with($code, 'DYNAMIC:');
+                                
+                                if ($isDynamic) {
+                                    $displayText = '[動態: ' . substr($code, 8) . ']';
                                     $displayClass = 'text-purple-600';
                                 } elseif ($line->account_id && $line->account) {
                                     $displayText = $line->account->code . ' - ' . $line->account->name;
                                     $displayClass = 'text-gray-600';
-                                } elseif ($line->account_code && isset($codeToAccountMap[$line->account_code])) {
-                                    $displayText = $codeToAccountMap[$line->account_code]->code . ' - ' . $codeToAccountMap[$line->account_code]->name;
+                                } elseif ($code && isset($codeToAccountMap[$code])) {
+                                    $displayText = $codeToAccountMap[$code]->code . ' - ' . $codeToAccountMap[$code]->name;
                                     $displayClass = 'text-gray-600';
                                 } else {
-                                    $displayText = '⚠️ 帳戶不存在 (' . ($line->account_code ?? 'N/A') . ')';
+                                    $displayText = '⚠️ 帳戶不存在 (' . ($code ?: 'N/A') . ')';
                                     $displayClass = 'text-gray-400';
                                 }
                             @endphp
@@ -118,6 +134,7 @@
                                 @endif
                             </div>
                         @endforeach
+                        
                         <div class="flex justify-end mt-2">
                             <x-checkbox wire:click.stop="toggleActive({{ $item->id }})" :checked="$item->is_active" label="啟用" class="checkbox-primary" tight />
                             <x-button icon="o-pencil" wire:click.stop="edit({{ $item->id }})" class="btn-xs btn-ghost ml-2" />
@@ -140,6 +157,8 @@
         <div class="space-y-4">
             <x-input label="事件類型" wire:model="event_type" :readonly="$editingItem !== null" 
                 :class="$editingItem ? 'bg-base-200' : ''" placeholder="例如：sale_revenue_retail, sale_cost" required />
+
+            <x-input label="規則名稱" wire:model="name" placeholder="例如：商品銷售收入（零售）" />
 
             <div class="flex justify-between items-center">
                 <span class="font-bold">分錄明細</span>

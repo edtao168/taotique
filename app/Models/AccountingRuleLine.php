@@ -2,16 +2,22 @@
 
 namespace App\Models;
 
+//use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AccountingRuleLine extends Model
 {
-    protected $table = 'accounting_rule_lines';
+//    use TenantScoped;
+	
+	protected $table = 'accounting_rule_lines';
 
     // 費曼註釋：嚴謹列出所有允許寫入的欄位，防止注入且支援 Seeder
     protected $fillable = [
-        'accounting_rule_id',
+        'tenant_id',
+		'accounting_rule_id',
+		'name',
+		'remark', 
         'account_id',
 		'account_code',
         'entry_type',

@@ -2,18 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class Setting extends Model
 {
-    protected $primaryKey = 'key';
-    public $incrementing = false;
+    use TenantScoped;
+
+    // 移除 $primaryKey = 'key'，讓 Laravel 使用預設的 id
     public $timestamps = true;
-    protected $fillable = ['key', 'value', 'group', 'type', 'description'];
-	
-	protected $casts = [
+    protected $fillable = ['key', 'tenant_id', 'shop_id', 'user_id', 'value', 'group', 'type', 'description'];
+    
+    protected $casts = [
         'value' => 'json',
     ];
 
@@ -22,16 +24,17 @@ class Setting extends Model
      */
     public static function get(string $key, $default = null)
     {
-        $cacheKey = "setting_{$key}";
+        $tenantId = session('tenant_id') ?? auth()->user()?->tenant_id ?? 'default';
+        $cacheKey = "setting_tenant_{$tenantId}_{$key}";
         
         return Cache::remember($cacheKey, 3600, function () use ($key, $default) {
-            $setting = self::find($key);
+            // TenantScoped 會自動過濾 tenant_id
+            $setting = self::where('key', $key)->first();
             
             if (!$setting) {
                 return $default;
             }
             
-            // Laravel cast 已經自動還原型別（包含字串、陣列、數字、布林值）
             $value = $setting->value;
             $type = $setting->type ?? 'string';
             
@@ -39,13 +42,13 @@ class Setting extends Model
                 'boolean' => filter_var($value, FILTER_VALIDATE_BOOLEAN),
                 'integer' => (int) $value,
                 'float'   => (float) $value,
-                default   => $value, // json 陣列與 string 字串由 cast 處理即可
+                default   => $value, // json 陣列與 string 字串由 cast 處理
             };
         });
     }
     
     /**
-     * 解碼儲存的值
+     * 解碼儲存的值 (保留原本的方法，供外部呼叫)
      */
     public function getDecodedValue($default = null)
     {
@@ -55,10 +58,8 @@ class Setting extends Model
             return $default;
         }
         
-        // 解碼 JSON 字串
         $decoded = json_decode($rawValue, true);
         
-        // 如果解碼失敗，返回原始值
         if (json_last_error() !== JSON_ERROR_NONE) {
             return $rawValue;
         }
@@ -66,7 +67,6 @@ class Setting extends Model
         $value = $decoded;
         $type = $this->type ?? 'string';
         
-        // 根據類型轉換
         switch ($type) {
             case 'boolean':
                 return filter_var($value, FILTER_VALIDATE_BOOLEAN);
@@ -87,10 +87,9 @@ class Setting extends Model
      */
     public static function updateValue(string $key, $value)
     {
-        return \DB::transaction(function () use ($key, $value) {
+        return DB::transaction(function () use ($key, $value) {
             $setting = self::where('key', $key)->lockForUpdate()->first();
             
-            // 自動判斷 type
             $type = self::detectType($value);
             
             if ($setting) {
@@ -106,47 +105,15 @@ class Setting extends Model
                 ]);
             }
             
-            // 清除快取
-            Cache::forget("setting_{$key}");
+            $tenantId = session('tenant_id') ?? auth()->user()?->tenant_id ?? 'default';
+            Cache::forget("setting_tenant_{$tenantId}_{$key}");
+            
             if ($setting->group) {
                 Cache::forget("setting.{$setting->group}.{$key}");
             }
             
             return $setting;
         });
-    }
-    
-    /**
-     * 編碼為 JSON 字串
-     */
-    private static function encodeToJsonString($value): string
-    {
-        // 布林值轉為 JSON 布林
-        if (is_bool($value)) {
-            return json_encode($value);  // 輸出 "true" 或 "false" 字串
-        }
-        
-        // 數字
-        if (is_numeric($value)) {
-            return json_encode($value);  // 輸出 "5" 或 "5.5"
-        }
-        
-        // 字串
-        if (is_string($value)) {
-            return json_encode($value);  // 輸出 "PO-"
-        }
-        
-        // 陣列
-        if (is_array($value)) {
-            return json_encode($value);
-        }
-        
-        // NULL
-        if (is_null($value)) {
-            return json_encode(null);
-        }
-        
-        return json_encode((string) $value);
     }
     
     /**
