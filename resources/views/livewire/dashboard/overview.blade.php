@@ -147,50 +147,91 @@
             </div>
 
             {{-- 商品明細表 --}}
-            <div class="overflow-x-auto">
-                <table class="table table-sm w-full">
-                    <thead>
-                        <tr class="text-xs text-base-content/60">
-                            <th class="w-16">級別</th>
-                            <th>商品</th>
-                            <th class="text-right w-32">營收</th>
-                            <th class="text-right w-20">佔比</th>
-                            <th class="text-right w-24">累計佔比</th>
-                            <th class="w-32">貢獻度</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($abcItems->take(20) as $item)
-                            <tr class="hover:bg-base-200">
-                                <td>
-                                    <x-badge
-                                        :value="$item->grade"
-                                        class="{{ $gradeBadgeStyles[$item->grade] }} badge-sm font-black"
-                                    />
-                                </td>
-                                <td class="text-sm text-base-content">{{ $item->productName }}</td>
-                                <td class="text-right font-mono text-sm text-base-content">
-                                    NT$ {{ number_format($item->revenue, 0) }}
-                                </td>
-                                <td class="text-right font-mono text-xs text-base-content/60">
-                                    {{ $item->revenueShare }}%
-                                </td>
-                                <td class="text-right font-mono text-xs text-base-content/60">
-                                    {{ $item->cumulativeShare }}%
-                                </td>
-                                <td>
-                                    <div class="w-full bg-base-300 rounded-full h-2">
-                                        <div
-                                            class="h-2 rounded-full {{ $gradeBarStyles[$item->grade] }}"
-                                            style="width: {{ min($item->revenueShare * 3, 100) }}%"
-                                        ></div>
-                                    </div>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+			{{-- [UI-REFACTOR] RWD 分流：PC 表格 / 手機卡片，沿用客戶管理頁慣例 --}}
+
+			{{-- PC 端：表格模式（md 以上顯示） --}}
+			<div class="hidden md:block overflow-x-auto">
+				<table class="table table-sm w-full">
+					<thead>
+						<tr class="text-xs text-base-content/60">
+							<th class="w-16">級別</th>
+							<th>商品</th>
+							<th class="text-right w-32">營收</th>
+							<th class="text-right w-20">佔比</th>
+							<th class="text-right w-24">累計佔比</th>
+							<th class="w-32">貢獻度</th>
+						</tr>
+					</thead>
+					<tbody>
+						@foreach($abcItems->take(20) as $item)
+							<tr class="hover:bg-base-200">
+								<td>
+									<x-badge
+										:value="$item->grade"
+										class="{{ $gradeBadgeStyles[$item->grade] }} badge-sm font-black"
+									/>
+								</td>
+								<td class="text-sm text-base-content">{{ $item->productName }}</td>
+								<td class="text-right font-mono text-sm text-base-content">
+									NT$ {{ number_format($item->revenue, 0) }}
+								</td>
+								<td class="text-right font-mono text-xs text-base-content/60">
+									{{ $item->revenueShare }}%
+								</td>
+								<td class="text-right font-mono text-xs text-base-content/60">
+									{{ $item->cumulativeShare }}%
+								</td>
+								<td>
+									<div class="w-full bg-base-300 rounded-full h-2">
+										<div
+											class="h-2 rounded-full {{ $gradeBarStyles[$item->grade] }}"
+											style="width: {{ min($item->revenueShare * 3, 100) }}%"
+										></div>
+									</div>
+								</td>
+							</tr>
+						@endforeach
+					</tbody>
+				</table>
+			</div>
+
+			{{-- 手機端：卡片模式（md 以下顯示） --}}
+			<div class="md:hidden space-y-3">
+				@foreach($abcItems->take(20) as $item)
+					<div class="border border-base-300 rounded-lg p-3 bg-base-100">
+						{{-- 第一列：級別 badge + 商品名 + 營收 --}}
+						<div class="flex items-start justify-between gap-2 mb-2">
+							<div class="flex items-center gap-2 min-w-0 flex-1">
+								<x-badge
+									:value="$item->grade"
+									class="{{ $gradeBadgeStyles[$item->grade] }} badge-sm font-black shrink-0"
+								/>
+								<span class="text-sm font-medium text-base-content truncate">
+									{{ $item->productName }}
+								</span>
+							</div>
+							<span class="font-mono text-sm text-base-content whitespace-nowrap">
+								NT$ {{ number_format($item->revenue, 0) }}
+							</span>
+						</div>
+
+						{{-- 第二列：佔比 + 累計佔比 --}}
+						<div class="flex items-center gap-3 text-[10px] text-base-content/60 mb-2">
+							<span>佔比 <span class="font-mono">{{ $item->revenueShare }}%</span></span>
+							<span class="text-base-content/30">|</span>
+							<span>累計 <span class="font-mono">{{ $item->cumulativeShare }}%</span></span>
+						</div>
+
+						{{-- 第三列：貢獻度進度條 --}}
+						<div class="w-full bg-base-300 rounded-full h-1.5">
+							<div
+								class="h-1.5 rounded-full {{ $gradeBarStyles[$item->grade] }}"
+								style="width: {{ min($item->revenueShare * 3, 100) }}%"
+							></div>
+						</div>
+					</div>
+				@endforeach
+			</div>
 
             @if($abcItems->count() > 20)
                 <div class="text-center text-xs text-base-content/40 mt-3">

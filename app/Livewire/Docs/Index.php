@@ -14,9 +14,20 @@ class Index extends Component
 {
     public string $search = '';
 
-    /**
-     * 讀取 resources/docs 下的 .md 檔案並依關鍵字過濾
-     */
+    // 目前點選的篇名 slug；為空時顯示全部符合的文章
+    public ?string $selectedSlug = null;
+
+    public function selectArticle(?string $slug): void
+    {
+        $this->selectedSlug = $slug;
+    }
+
+    public function updatedSearch(): void
+    {
+        // 關鍵字變更時重置單篇鎖定，避免搜尋結果被單一篇卡住
+        $this->selectedSlug = null;
+    }
+
     public function getArticlesProperty(): array
     {
         $docsPath = resource_path('docs');
@@ -34,7 +45,6 @@ class Index extends Component
                 $raw = File::get($file->getPathname());
                 $lines = preg_split('/\R/', $raw) ?: [];
 
-                // 擷取第一個 # 標題作為篇名，其餘作為內文與章節預覽
                 $title = $file->getFilenameWithoutExtension();
                 foreach ($lines as $line) {
                     if (preg_match('/^#\s+(.+)$/', trim($line), $matches)) {
@@ -53,7 +63,7 @@ class Index extends Component
                     'slug' => $file->getFilenameWithoutExtension(),
                     'title' => $title,
                     'headings' => $headings,
-                    'excerpt' => Str::limit(strip_tags(Str::markdown($raw)), 140),
+                    'excerpt' => Str::limit(strip_tags(Str::markdown($raw)), 120),
                     'html' => Str::markdown($raw),
                     'search_text' => mb_strtolower($raw),
                 ];
@@ -70,10 +80,24 @@ class Index extends Component
             ->all();
     }
 
+    public function getVisibleArticlesProperty(): array
+    {
+        if (! $this->selectedSlug) {
+            return $this->articles;
+        }
+
+        $matched = collect($this->articles)
+            ->firstWhere('slug', $this->selectedSlug);
+
+        // 若找不到（例如被搜尋關鍵字濾掉），則退回顯示全部符合的文章
+        return $matched ? [$matched] : $this->articles;
+    }
+
     public function render()
     {
         return view('livewire.docs.index', [
             'articles' => $this->articles,
+            'visibleArticles' => $this->visibleArticles,
         ]);
     }
 }
