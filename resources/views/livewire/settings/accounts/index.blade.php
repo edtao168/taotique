@@ -1,6 +1,6 @@
 {{-- resources/views/livewire/settings/accounts/index.blade.php --}}
 <div>
-    <x-header title="會計科目表" subtitle="管理所有會計科目" separator>
+    <x-header title="會計科目表" subtitle="採用中國《小企业会计准则》" separator>
         <x-slot:actions>
             <x-input wire:model.live="search" placeholder="搜尋..." icon="o-magnifying-glass" />
             {{-- 修正：指定 option-label 與 option-value --}}

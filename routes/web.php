@@ -54,6 +54,9 @@ use App\Livewire\Settings\Shops\Index as ShopIndex;
 use App\Livewire\Settings\SystemSettings;
 use App\Livewire\Settings\Warehouses\Index as WarehouseIndex;
 
+// 操作說明
+use App\Livewire\Docs\Index as DocsIndex;
+
 Route::middleware(['auth'])->group(function () {
     
     // --- Dashboard ---
@@ -141,4 +144,7 @@ Route::middleware(['auth'])->group(function () {
 	
 	// [本地操作] routes/web.php
 	Route::get('/settings/backup', BackupIndex::class)->name('settings.backup')->middleware('auth');
+	
+	// --- 操作說明 (docs) ---
+	Route::get('/docs', DocsIndex::class)->name('docs.index');
 });

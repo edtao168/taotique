@@ -2,7 +2,7 @@
 <div>
     <x-header title="客戶管理" subtitle="管理您的客戶與消費記錄" separator progress-indicator>
         <x-slot:actions>            
-            <x-input placeholder="搜尋姓名、電話..." wire:model.live.debounce="search" icon="o-magnifying-glass" clearable class="max-sm:hidden" />
+            <x-input placeholder="搜尋姓名、電話..." title="不包含email、地址" wire:model.live.debounce="search" icon="o-magnifying-glass" clearable class="max-sm:hidden" />
             <x-button icon="o-home" :link="route('dashboard')" class="btn-ghost sm:hidden" />
 			<x-button label="去銷售系統" icon="o-list-bullet" :link="route('sales.index')" class="btn-outline" />
             <x-button label="新增客戶" wire:click="showCreate" icon="o-plus" class="btn-primary" />
@@ -80,8 +80,7 @@
             <div class="grid grid-cols-1 gap-4">
                 <div class="bg-base-200/50 p-4 rounded-xl space-y-4">
                     <x-input label="客戶姓名" wire:model="formData.name" icon="o-user" inline :readonly="$isReadOnly"/>
-                    <x-input label="聯絡電話" wire:model="formData.phone" icon="o-phone" inline :readonly="$isReadOnly"/>
-                    <x-input label="微信 (WeChat)" wire:model="formData.wechat" icon="o-chat-bubble-left-right" inline :readonly="$isReadOnly"/>
+                    <x-input label="聯絡電話" wire:model="formData.phone" icon="o-phone" inline :readonly="$isReadOnly"/>                    
                 </div>
 
                 <x-textarea label="備註" wire:model="formData.notes" placeholder="紀錄喜好、成色要求等..." rows="3" :readonly="$isReadOnly" />

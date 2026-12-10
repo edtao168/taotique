@@ -89,63 +89,71 @@
         </div>
 
         {{-- 手機端卡片 --}}
-        <div class="md:hidden">
-            @foreach($rows as $item)
-                <div class="card bg-base-100 border border-base-300 mb-3">
-                    <div class="card-body p-3">
-                        <div class="font-mono text-sm flex items-center justify-between">
-                            <div>
-                                <span class="text-gray-400 mr-1">#{{ $item->id }}</span>
-                                <span class="font-bold">{{ $item->event_type }}</span>
-                            </div>
-                        </div>
-                        <div class="divider my-1"></div>
-                        
-                        {{-- 手機端分錄摘要 --}}
-                        @foreach($item->lines as $line)
-                            @php
-                                $code = $line->account_code ?? '';
-                                $isDynamic = str_starts_with($code, 'DYNAMIC:');
-                                
-                                if ($isDynamic) {
-                                    $displayText = '[動態: ' . substr($code, 8) . ']';
-                                    $displayClass = 'text-purple-600';
-                                } elseif ($line->account_id && $line->account) {
-                                    $displayText = $line->account->code . ' - ' . $line->account->name;
-                                    $displayClass = 'text-gray-600';
-                                } elseif ($code && isset($codeToAccountMap[$code])) {
-                                    $displayText = $codeToAccountMap[$code]->code . ' - ' . $codeToAccountMap[$code]->name;
-                                    $displayClass = 'text-gray-600';
-                                } else {
-                                    $displayText = '⚠️ 帳戶不存在 (' . ($code ?: 'N/A') . ')';
-                                    $displayClass = 'text-gray-400';
-                                }
-                            @endphp
-                            <div class="py-1">
-                                <span class="badge {{ $line->entry_type === 'debit' ? 'badge-primary' : 'badge-error' }} text-xs">
-                                    {{ $line->entry_type === 'debit' ? '借' : '貸' }}
-                                </span>
-                                <span class="{{ $displayClass }} text-sm ml-1">{{ $displayText }}</span>
-                                @if($line->amount_source)
-                                    <span class="text-xs text-gray-400 ml-1">({{ $line->amount_source }})</span>
-                                @endif
-                                @if($line->ratio != 1)
-                                    <span class="text-xs text-gray-400">×{{ $line->ratio }}</span>
-                                @endif
-                            </div>
-                        @endforeach
-                        
-                        <div class="flex justify-end mt-2">
-                            <x-checkbox wire:click.stop="toggleActive({{ $item->id }})" :checked="$item->is_active" label="啟用" class="checkbox-primary" tight />
-                            <x-button icon="o-pencil" wire:click.stop="edit({{ $item->id }})" class="btn-xs btn-ghost ml-2" />
-                        </div>
-                    </div>
-                </div>
-            @endforeach
-            @if($rows->isEmpty())
-                <div class="p-8 text-center text-gray-400">目前沒有過帳規則</div>
-            @endif
-        </div>
+		<div class="md:hidden">
+			@foreach($rows as $item)
+				<div class="card bg-base-100 border border-base-300 mb-3">
+					<div class="card-body p-3">
+						{{-- 標題區塊：主顯中文，副顯英文 --}}
+						<div class="flex flex-col mb-2">
+							{{-- 第一行：中文名稱 (如果沒有則顯示 event_type) --}}
+							<div class="font-bold text-base text-base-content">
+								{{ $item->name ?: $item->event_type }}
+							</div>
+							
+							{{-- 第二行：ID 與英文代碼 (小字灰色) --}}
+							@if($item->name)
+								<div class="text-xs text-gray-400 font-mono mt-0.5">
+									<span>#{{ $item->id }}</span>
+									<span class="mx-1">|</span>
+									<span>{{ $item->event_type }}</span>
+								</div>
+							@endif
+						</div>
+						
+						<div class="divider my-1"></div>
+						
+						{{-- 手機端分錄摘要 --}}
+						@foreach($item->lines as $line)
+							@php
+								$code = $line->account_code ?? '';
+								$isDynamic = str_starts_with($code, 'DYNAMIC:');
+								
+								if ($isDynamic) {
+									$displayText = '[動態: ' . substr($code, 8) . ']';
+									$displayClass = 'text-purple-600';
+								} elseif ($line->account_id && $line->account) {
+									$displayText = $line->account->code . ' - ' . $line->account->name;
+									$displayClass = 'text-gray-600';
+								} elseif ($code && isset($codeToAccountMap[$code])) {
+									$displayText = $codeToAccountMap[$code]->code . ' - ' . $codeToAccountMap[$code]->name;
+									$displayClass = 'text-gray-600';
+								} else {
+									$displayText = '⚠️ 帳戶不存在 (' . ($code ?: 'N/A') . ')';
+									$displayClass = 'text-gray-400';
+								}
+							@endphp
+							<div class="py-1 flex items-center gap-2">
+								<span class="badge {{ $line->entry_type === 'debit' ? 'badge-primary' : 'badge-error' }} text-xs shrink-0">
+									{{ $line->entry_type === 'debit' ? '借' : '貸' }}
+								</span>
+								<span class="{{ $displayClass }} text-sm">{{ $displayText }}</span>
+								@if($line->amount_source)
+									<span class="text-xs text-gray-400 ml-auto">({{ $line->amount_source }})</span>
+								@endif
+							</div>
+						@endforeach
+						
+						<div class="flex justify-end mt-2 gap-2">
+							<x-checkbox wire:click.stop="toggleActive({{ $item->id }})" :checked="$item->is_active" label="啟用" class="checkbox-primary" tight />
+							<x-button icon="o-pencil" wire:click.stop="edit({{ $item->id }})" class="btn-xs btn-ghost" />
+						</div>
+					</div>
+				</div>
+			@endforeach
+			@if($rows->isEmpty())
+				<div class="p-8 text-center text-gray-400">目前沒有過帳規則</div>
+			@endif
+		</div>
     </x-card>
 
     {{-- 新增/編輯 Modal --}}

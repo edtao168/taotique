@@ -2,14 +2,14 @@
 <div>
     <x-header title="材質定義設定" subtitle="管理 SKU 編碼第 2~4 碼定義：材質" separator>
         <x-slot:actions>
-            <x-input wire:model.live="search" placeholder="搜尋材質名稱或代碼 (不含細分)..." icon="o-magnifying-glass" />
+            <x-input wire:model.live="search" placeholder="搜尋材質名稱或代碼 ..." title="不含細分碼" icon="o-magnifying-glass" />
             <x-button label="回首頁" icon="o-home" :link="route('dashboard')" />
             <x-button label="新增材質" wire:click="create" icon="o-plus" class="btn-primary" />
         </x-slot:actions>
     </x-header>
 
     <x-card padding="none">
-        {{-- PC 端：表格顯示（點擊整列即修改，移除右側鉛筆按鈕） --}}
+        {{-- PC 端：表格顯示 --}}
         <div class="hidden md:block">
             <x-table :headers="$headers" :rows="$rows" @row-click="$wire.edit($event.detail.id)" class="cursor-pointer">
                 @scope('cell_actions', $item)
@@ -21,7 +21,7 @@
             </x-table>
         </div>
 
-        {{-- 手機端：卡片佈局（點擊卡片內容即修改，移除旁側鉛筆按鈕） --}}
+        {{-- 手機端：卡片佈局 --}}
         <div class="md:hidden">
             @foreach($rows as $item)
                 <div class="p-4 border-b border-base-200 last:border-none">
@@ -32,7 +32,7 @@
                                 <span class="text-lg font-bold">{{ $item->name }}</span>
                             </div>
                             <div class="text-sm text-gray-500 mt-1">
-                                <span class="opacity-70">市場名稱：</span>{{ $item->market_names ?: '無' }}
+                                <span class="opacity-70">商業名稱：</span>{{ $item->market_names ?: '無' }}
                             </div>
                         </div>
                         <div class="flex gap-1">

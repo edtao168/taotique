@@ -3,7 +3,7 @@
     {{-- 系統簡介卡 --}}
     <x-card class="bg-base-100 shadow-sm border border-base-300">
         <div class="flex items-center gap-4 mb-4">
-            <div class="w-16 h-16 rounded-full bg-[#8B4513] flex items-center justify-center">
+            <div class="w-16 h-16 rounded-full flex items-center justify-center">
                 <img src="{{ asset('logo.png') }}" class="w-12" />
             </div>
             <div>
@@ -80,12 +80,12 @@
                 </div>
             </a>
             
-            <a href="#" target="_blank" 
+            <a href="{{ route('docs.index') }}" wire:navigate
                class="btn btn-outline border-[#8B7355] text-[#5C3A1E] hover:bg-[#8B4513] hover:text-[#F5E6C8] hover:border-[#8B4513] normal-case justify-start gap-3">
                 <x-icon name="o-document-text" class="w-5 h-5" />
                 <div class="text-left">
                     <div class="text-sm font-medium">使用文件</div>
-                    <div class="text-xs opacity-70">操作教學與常見問題</div>
+                    <div class="text-xs text-base-content/60">操作教學與常見問題</div>
                 </div>
             </a>
             
@@ -109,12 +109,12 @@
         </div>
     </x-card>
 	
-	<x-card class="text-center">
-		<p class="mt-2 text-muted">覺得不賴，可以贊助一下。</p>
-		<img src="{{ asset('cathay_qr_code.png') }}" 
-			 alt="國泰QR Code" 
-			 style="width: 180px; height: auto; display: block; margin: 0 auto;">    
-	</x-card>
+	<x-card class="text-center bg-base-100 border border-base-300">
+        <p class="mt-2 text-base-content/70">覺得不賴，可以贊助一下。</p>
+        <img src="{{ asset('cathay_qr_code.png') }}" 
+             alt="國泰QR Code" 
+             style="width: 180px; height: auto; display: block; margin: 0 auto;">    
+    </x-card>
 	
     {{-- 技術棧與授權 --}}
     <x-card title="技術棧與授權" class="bg-base-100 shadow-sm border border-base-300" separator>
